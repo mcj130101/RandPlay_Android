@@ -19,6 +19,8 @@ data class VideoHistoryItem(
     val isFavorite: Boolean
 )
 
+data class DayPlays(val day: String, val plays: Int)
+
 @Dao
 interface PlaybackHistoryDao {
 
@@ -55,4 +57,20 @@ interface PlaybackHistoryDao {
 
     @Query("SELECT COUNT(*) FROM playback_history")
     fun getHistoryCount(): Flow<Int>
+
+    @Query("SELECT * FROM playback_history ORDER BY playedAt")
+    suspend fun getAllHistory(): List<PlaybackHistoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(history: List<PlaybackHistoryEntity>)
+
+    @Query("SELECT COUNT(*) FROM playback_history WHERE videoId = :videoId AND playedAt = :playedAt")
+    suspend fun countAt(videoId: String, playedAt: Long): Int
+
+    /** Plays per day for the last [days] days (local time), for the stats screen. */
+    @Query("""
+        SELECT strftime('%Y-%m-%d', playedAt / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS plays
+        FROM playback_history WHERE playedAt >= :since GROUP BY day ORDER BY day
+    """)
+    fun getPlaysPerDay(since: Long): Flow<List<DayPlays>>
 }

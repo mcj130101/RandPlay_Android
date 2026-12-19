@@ -2,7 +2,6 @@ package com.mcj130101.randplayer.ui.sources
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.repository.SourceRepository
 import com.mcj130101.randplayer.data.repository.VideoRepository
@@ -21,8 +20,8 @@ import javax.inject.Inject
 
 data class SourceDetailUiState(
     val source: VideoSourceEntity? = null,
-    val videos: List<VideoEntity> = emptyList(),
-    val totalSizeMb: Float = 0f,
+    val videoCount: Int = 0,
+    val totalBytes: Long = 0L,
     val isLoading: Boolean = true
 )
 
@@ -42,14 +41,12 @@ class SourceDetailViewModel @Inject constructor(
         } else {
             combine(
                 sourceRepository.observeSourceById(id),
-                videoRepository.getVideosBySource(id)
-            ) { source, videos ->
-                val totalBytes = videos.fold(0L) { acc, video -> acc + (video.sizeBytes ?: 0L) }
-                val sizeMb = totalBytes / (1024f * 1024f)
+                videoRepository.getSourceSummary(id)
+            ) { source, summary ->
                 SourceDetailUiState(
                     source = source,
-                    videos = videos,
-                    totalSizeMb = sizeMb,
+                    videoCount = summary.count,
+                    totalBytes = summary.totalBytes,
                     isLoading = false
                 )
             }

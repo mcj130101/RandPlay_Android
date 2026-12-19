@@ -130,8 +130,8 @@ fun SourceDetailScreen(
         val lastSyncStr = remember(source.lastSyncAt) {
             if (source.lastSyncAt != null) dateFormatter.format(Date(source.lastSyncAt)) else "Never"
         }
-        val totalBytes = remember(uiState.videos) {
-            uiState.videos.fold(0L) { acc, video -> acc + (video.sizeBytes ?: 0L) }
+        val totalBytes = remember(uiState.totalBytes) {
+            uiState.totalBytes
         }
         val formattedTotalSize = remember(totalBytes) { formatFileSize(totalBytes) }
 
@@ -294,7 +294,7 @@ fun SourceDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${uiState.videos.size}",
+                            text = "${uiState.videoCount}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

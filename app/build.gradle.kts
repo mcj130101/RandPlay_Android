@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -7,23 +9,43 @@ plugins {
 
 android {
     namespace = "com.mcj130101.randplayer"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.mcj130101.randplayer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Release signing: create keystore.properties in the project root (git-ignored) with
+    // storeFile, storePassword, keyAlias, keyPassword. Falls back to the debug key if absent.
+    val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (keystoreProps != null) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -36,7 +58,12 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 androidComponents {
@@ -65,6 +92,8 @@ dependencies {
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Hilt bundles an older kotlin-metadata-jvm; pin it to our Kotlin version so it can read 2.5 metadata
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.hilt.navigation.compose)
     implementation(libs.hilt.work)
     ksp(libs.hilt.work.compiler)
@@ -77,9 +106,13 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
     
-    // Coil
+    // Coil (thumbnails)
     implementation(libs.coil.compose)
-    implementation(libs.coil.video)
+
+    // Media3 (built-in player)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.session)
     
     // DataStore
     implementation(libs.datastore.preferences)
@@ -89,15 +122,13 @@ dependencies {
     
     // Security
     implementation(libs.security.crypto)
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80") {
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87") {
         // Exclude legacy artifacts if brought transitively by other libraries
         exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
     }
     
-    // SMB Client & Proxy
-    implementation(libs.smbj)
+    // SMB Client & local streaming proxy
     implementation(libs.jcifsng)
-    implementation(libs.nanohttpd)
 
     // Glance
     implementation(libs.glance.appwidget)

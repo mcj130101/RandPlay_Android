@@ -1,6 +1,6 @@
 package com.mcj130101.randplayer
 
-import android.content.Intent
+import androidx.annotation.StringRes
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -48,26 +53,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mcj130101.randplayer.domain.model.AppSettings
 import com.mcj130101.randplayer.domain.model.AppTheme
-import com.mcj130101.randplayer.domain.model.PlayerSelectionMode
 import com.mcj130101.randplayer.playback.PlaybackManager
-import com.mcj130101.randplayer.playback.PlaybackSource
+import com.mcj130101.randplayer.playback.PlayerLauncher
+import com.mcj130101.randplayer.ui.components.playErrorMessage
+import com.mcj130101.randplayer.ui.stats.StatsScreen
 import com.mcj130101.randplayer.ui.explorer.ExplorerScreen
 import com.mcj130101.randplayer.ui.explorer.ExplorerViewModel
 import com.mcj130101.randplayer.ui.history.HistoryScreen
@@ -91,6 +102,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var playbackManager: PlaybackManager
 
+    @Inject
+    lateinit var playerLauncher: PlayerLauncher
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -113,89 +127,71 @@ class MainActivity : ComponentActivity() {
 
             RandPlayerTheme(
                 accentColorHex = settings.accentColorHex,
-                darkTheme = isDarkTheme
+                darkTheme = isDarkTheme,
+                dynamicColor = settings.dynamicColor,
+                amoledBlack = settings.amoledBlack
             ) {
-                MainScreen(playbackManager, settings)
+                MainScreen(playbackManager, playerLauncher, settings)
             }
         }
     }
 }
 
-sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
-    object Home : Screen("home", "Home", Icons.Rounded.Casino)
-    object History : Screen("history", "History", Icons.Default.History)
-    object Liked : Screen("liked", "Liked", Icons.Default.Favorite)
-    object Sources : Screen("sources", "Sources", Icons.AutoMirrored.Filled.List)
-    object Settings : Screen("settings", "Settings", Icons.Default.Settings)
-    object Explorer : Screen("explorer/{sourceId}", "Explorer", Icons.AutoMirrored.Filled.ListAlt)
+sealed class Screen(val route: String, @StringRes val labelRes: Int, val icon: ImageVector) {
+    object Home : Screen("home", R.string.tab_home, Icons.Rounded.Casino)
+    object History : Screen("history", R.string.tab_history, Icons.Default.History)
+    object Liked : Screen("liked", R.string.tab_liked, Icons.Default.Favorite)
+    object Sources : Screen("sources", R.string.tab_sources, Icons.AutoMirrored.Filled.List)
+    object Settings : Screen("settings", R.string.settings, Icons.Default.Settings)
+    object Explorer : Screen("explorer/{sourceId}", R.string.explorer, Icons.AutoMirrored.Filled.ListAlt)
 }
 
 @Composable
-fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
+fun MainScreen(playbackManager: PlaybackManager, playerLauncher: PlayerLauncher, appSettings: AppSettings) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    
+
     val mainScreens = listOf(Screen.Home, Screen.History, Screen.Liked, Screen.Sources)
     val isDashboard = (currentRoute == "dashboard") || (currentRoute == null)
+    // Tablets / landscape: navigation rail instead of the floating bottom capsule.
+    val useRail = LocalConfiguration.current.screenWidthDp >= 600
 
     val pagerState = rememberPagerState { mainScreens.size }
     val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
-    val playbackEvent by playbackManager.playbackEvent.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentSettings by rememberUpdatedState(appSettings)
 
-    LaunchedEffect(playbackEvent, appSettings) {
-        playbackEvent?.let { source ->
-            val intent = when (source) {
-                is PlaybackSource.Local -> {
-                    Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(source.uri, "video/*")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                }
-                is PlaybackSource.Stream -> {
-                    Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(source.url.toUri(), "video/*")
-                    }
+    // One-shot playback events (SharedFlow: the same video twice in a row still plays twice).
+    LaunchedEffect(playbackManager, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch {
+                playbackManager.events.collect { source ->
+                    val error = playerLauncher.launch(context, source, currentSettings)
+                    if (error != null) snackbarHostState.showSnackbar(context.playErrorMessage(error))
                 }
             }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            
-            try {
-                when (appSettings.playerSelectionMode) {
-                    PlayerSelectionMode.SPECIFIC_APP -> {
-                        val preferredPlayer = appSettings.preferredPlayerPackage
-                        if (!preferredPlayer.isNullOrEmpty()) {
-                            intent.setPackage(preferredPlayer)
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                intent.setPackage(null)
-                                context.startActivity(intent)
-                            }
-                        } else {
-                            context.startActivity(intent)
-                        }
-                    }
-                    PlayerSelectionMode.ASK_EVERY_TIME -> {
-                        val chooser = Intent.createChooser(intent, "Open video with...")
-                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(chooser)
-                    }
-                    PlayerSelectionMode.SYSTEM_DEFAULT -> {
-                        context.startActivity(intent)
-                    }
+            launch {
+                playbackManager.errors.collect { error ->
+                    snackbarHostState.showSnackbar(context.playErrorMessage(error))
                 }
-                playbackManager.onPlaybackLaunched()
-            } catch (_: Exception) { }
+            }
         }
+    }
+
+    fun selectTab(index: Int) {
+        // Jump directly: animating through intermediate pages composes them all.
+        if (pagerState.currentPage != index) scope.launch { pagerState.scrollToPage(index) }
     }
 
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (isDashboard) {
+            if (isDashboard && !useRail) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -245,13 +241,7 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                                         .width(itemWidth)
                                         .selectable(
                                             selected = isSelected,
-                                            onClick = {
-                                                if (pagerState.currentPage != index) {
-                                                    scope.launch {
-                                                        pagerState.animateScrollToPage(index)
-                                                    }
-                                                }
-                                            },
+                                            onClick = { selectTab(index) },
                                             indication = null,
                                             interactionSource = remember { MutableInteractionSource() }
                                         ),
@@ -273,7 +263,7 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = screen.icon,
-                                                        contentDescription = screen.label,
+                                                        contentDescription = stringResource(screen.labelRes),
                                                         modifier = Modifier.size(20.dp),
                                                         tint = MaterialTheme.colorScheme.onPrimary
                                                     )
@@ -283,7 +273,7 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                                             Spacer(modifier = Modifier.width(8.dp))
 
                                             Text(
-                                                text = screen.label,
+                                                text = stringResource(screen.labelRes),
                                                 style = MaterialTheme.typography.titleMedium.copy(
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 15.sp
@@ -300,7 +290,7 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                                         ) {
                                             Icon(
                                                 imageVector = screen.icon,
-                                                contentDescription = screen.label,
+                                                contentDescription = stringResource(screen.labelRes),
                                                 modifier = Modifier.size(20.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -314,17 +304,41 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
             }
         }
     ) { innerPadding ->
-        val targetBottomPadding = if (isDashboard) innerPadding.calculateBottomPadding() else 0.dp
+        val targetBottomPadding = if (isDashboard && !useRail) innerPadding.calculateBottomPadding() else 0.dp
         val animatedBottomPadding by animateDpAsState(
             targetValue = targetBottomPadding,
             animationSpec = tween(180, easing = FastOutLinearInEasing),
             label = "bottomPadding"
         )
 
+        Row(Modifier.fillMaxSize()) {
+        if (useRail && isDashboard) {
+            NavigationRail(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxHeight()
+            ) {
+                Spacer(Modifier.weight(1f))
+                mainScreens.forEachIndexed { index, screen ->
+                    NavigationRailItem(
+                        selected = pagerState.currentPage == index,
+                        onClick = { selectTab(index) },
+                        icon = { Icon(screen.icon, contentDescription = stringResource(screen.labelRes)) },
+                        label = { Text(stringResource(screen.labelRes)) }
+                    )
+                }
+                NavigationRailItem(
+                    selected = false,
+                    onClick = { navController.navigate("settings") },
+                    icon = { Icon(Screen.Settings.icon, contentDescription = stringResource(Screen.Settings.labelRes)) },
+                    label = { Text(stringResource(Screen.Settings.labelRes)) }
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
         NavHost(
             navController = navController, 
             startDestination = "dashboard",
-            modifier = Modifier.padding(bottom = animatedBottomPadding),
+            modifier = Modifier.weight(1f).padding(bottom = animatedBottomPadding),
             enterTransition = {
                 fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
                 slideInHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing), initialOffsetX = { it / 6 })
@@ -350,7 +364,8 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                 val settingsViewModel: SettingsViewModel = hiltViewModel()
                 SettingsScreen(
                     viewModel = settingsViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenStats = { navController.navigate("stats") }
                 )
             }
 
@@ -362,6 +377,11 @@ fun MainScreen(playbackManager: PlaybackManager, appSettings: AppSettings) {
                 }
                 ExplorerScreen(viewModel) { navController.popBackStack() }
             }
+
+            composable("stats") {
+                StatsScreen(viewModel = hiltViewModel(), onNavigateBack = { navController.popBackStack() })
+            }
+        }
         }
     }
 }
@@ -380,14 +400,15 @@ fun DashboardPager(
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
-        beyondViewportPageCount = 3
+        beyondViewportPageCount = 1
     ) { page ->
         when (mainScreens[page]) {
             Screen.Home -> {
                 HomeScreen(
                     viewModel = homeViewModel,
                     settingsViewModel = settingsViewModel,
-                    onNavigateToSettings = { navController.navigate("settings") }
+                    onNavigateToSettings = { navController.navigate("settings") },
+                    onOpenStats = { navController.navigate("stats") }
                 )
             }
             Screen.History -> {

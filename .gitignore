@@ -59,3 +59,8 @@ google-services.json
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+keystore.properties
+*.jks
+*.keystore
+app/release/mapping.txt

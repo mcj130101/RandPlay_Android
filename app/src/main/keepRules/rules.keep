@@ -4,9 +4,21 @@
 # For more details, see
 #   https://d.android.com/r/tools/r8/keep-rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Bouncy Castle Security Provider (required for SMB NTLM MD4/MD5 authentication via JCA reflection)
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+
+# JCIFS-NG (SMB Client)
+-keep class jcifs.** { *; }
+-dontwarn jcifs.**
+
+# SMBJ (SMB Client & transitive mbassy dependencies)
+-keep class com.hierynomus.** { *; }
+-dontwarn com.hierynomus.**
+-dontwarn net.engio.mbassy.**
+-dontwarn javax.el.**
+
+# NanoHTTPD (Local SMB Streaming Proxy)
+
+# jcifs-ng logs via slf4j-api; no binding is bundled (falls back to no-op).
+-dontwarn org.slf4j.impl.**

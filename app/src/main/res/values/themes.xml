@@ -2,7 +2,16 @@
 <resources>
     <style name="Theme.RandPlayer" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FAFAFA</item>
-        <item name="android:statusBarColor">#FAFAFA</item>
-        <item name="android:navigationBarColor">#FAFAFA</item>
+    </style>
+
+    <!-- Built-in player: always black, no preview flash. -->
+    <style name="Theme.RandPlayer.Player" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
+    <!-- Invisible trampoline activity. -->
+    <style name="Theme.RandPlayer.Translucent" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoDisplay">false</item>
     </style>
 </resources>

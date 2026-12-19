@@ -1,0 +1,208 @@
+package com.mcj130101.randplayer.player
+
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import com.mcj130101.randplayer.ui.theme.RandPlayerTheme
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class OrientationMode { AUTO_VIDEO, SENSOR, LANDSCAPE, PORTRAIT }
+
+@AndroidEntryPoint
+class PlayerActivity : ComponentActivity() {
+
+    @Inject lateinit var playerHolder: PlayerHolder
+
+    private val viewModel: PlayerViewModel by viewModels()
+    private val inPip = mutableStateOf(false)
+    private val orientationMode = mutableStateOf(OrientationMode.AUTO_VIDEO)
+    private var videoAspect: Rational? = null
+
+    private val listener = object : Player.Listener {
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width <= 0 || videoSize.height <= 0) return
+            val w = (videoSize.width * videoSize.pixelWidthHeightRatio).toInt()
+            videoAspect = Rational(w, videoSize.height).coerceForPip()
+            applyOrientation()
+            updatePipParams()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // Keep the screen on only while actually playing.
+            if (isPlaying) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            updatePipParams()
+            if (!isPlaying) viewModel.saveProgress()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) viewModel.onPlaybackEnded()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        hideSystemBars()
+
+        lifecycleScope.launch {
+            viewModel.initialSettings()
+            handleIntent(intent)
+        }
+        viewModel.player.addListener(listener)
+        // Media session (notification, headset & lock-screen controls).
+        // Plain startService: we're in the foreground, and Media3 promotes the service itself
+        // once playback starts (startForegroundService would crash if nothing ever plays).
+        runCatching { startService(Intent(this, PlaybackService::class.java)) }
+
+        setContent {
+            RandPlayerTheme(accentColorHex = viewModel.settings.value.accentColorHex, darkTheme = true) {
+                PlayerScreen(
+                    viewModel = viewModel,
+                    inPip = inPip.value,
+                    orientationMode = orientationMode.value,
+                    onOrientationModeChange = { orientationMode.value = it; applyOrientation() },
+                    onEnterPip = { enterPip() },
+                    onBack = { finish() }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)
+        when {
+            videoId != null -> viewModel.openVideo(videoId)
+            intent.action == Intent.ACTION_VIEW && intent.data != null ->
+                viewModel.openUri(intent.data!!, intent.getStringExtra("title") ?: intent.getStringExtra(Intent.EXTRA_TITLE))
+        }
+    }
+
+    private fun applyOrientation() {
+        requestedOrientation = when (orientationMode.value) {
+            OrientationMode.SENSOR -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            OrientationMode.AUTO_VIDEO -> {
+                val a = videoAspect
+                when {
+                    a == null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    a.toFloat() >= 1f -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                }
+            }
+        }
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    // ---- Picture-in-picture ---------------------------------------------------------
+
+    private fun pipSupported() =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun updatePipParams() {
+        if (!pipSupported() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val builder = PictureInPictureParams.Builder()
+        videoAspect?.let { builder.setAspectRatio(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(playerHolder.current?.isPlaying == true)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        runCatching { setPictureInPictureParams(builder.build()) }
+    }
+
+    private fun enterPip() {
+        if (!pipSupported() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val builder = PictureInPictureParams.Builder()
+        videoAspect?.let { builder.setAspectRatio(it) }
+        runCatching { enterPictureInPictureMode(builder.build()) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Pre-Android 12 has no auto-enter: do it manually when leaving while playing.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && playerHolder.current?.isPlaying == true) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip.value = isInPictureInPictureMode
+    }
+
+    // ---- Lifecycle ------------------------------------------------------------------
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.saveProgress()
+        val background = viewModel.settings.value.backgroundPlayback
+        // Leaving PiP (closed) or going to background without background playback: pause.
+        if (!background && !isInPictureInPictureMode) playerHolder.current?.pause()
+    }
+
+    override fun onDestroy() {
+        playerHolder.current?.removeListener(listener)
+        if (isFinishing) {
+            val keepPlaying = viewModel.settings.value.backgroundPlayback && playerHolder.current?.isPlaying == true
+            if (!keepPlaying) {
+                stopService(Intent(this, PlaybackService::class.java))
+                playerHolder.release()
+            }
+        }
+        super.onDestroy()
+    }
+
+    private fun Rational.coerceForPip(): Rational {
+        // Android only accepts PiP ratios between 1:2.39 and 2.39:1.
+        val v = toFloat()
+        return when {
+            v > 2.39f -> Rational(239, 100)
+            v < 1 / 2.39f -> Rational(100, 239)
+            else -> this
+        }
+    }
+
+    companion object {
+        const val EXTRA_VIDEO_ID = "video_id"
+    }
+}

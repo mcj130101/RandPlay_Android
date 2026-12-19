@@ -1,6 +1,5 @@
 package com.mcj130101.randplayer.data.repository
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -9,14 +8,14 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.mcj130101.randplayer.domain.model.AppSettings
 import com.mcj130101.randplayer.domain.model.AppTheme
 import com.mcj130101.randplayer.domain.model.PlayerSelectionMode
 import com.mcj130101.randplayer.domain.model.RandomMode
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -26,141 +25,104 @@ import javax.inject.Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) {
-    private object PreferencesKeys {
+    internal object Keys {
         val RANDOM_MODE = stringPreferencesKey("random_mode")
         val SMART_SHUFFLE_LIMIT = intPreferencesKey("smart_shuffle_limit")
-        val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val PLAY_ON_SHAKE = booleanPreferencesKey("play_on_shake")
+        val DICE_FAVORITES_ONLY = booleanPreferencesKey("dice_favorites_only")
+        val DICE_UNWATCHED_ONLY = booleanPreferencesKey("dice_unwatched_only")
+        val DICE_SOURCE_IDS = stringSetPreferencesKey("dice_source_ids")
+        val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val SYNC_INTERVAL = intPreferencesKey("sync_interval")
         val SYNC_WIFI_ONLY = booleanPreferencesKey("sync_wifi_only")
-        val SYNC_ON_MOBILE = booleanPreferencesKey("sync_on_mobile")
         val SYNC_WHILE_CHARGING = booleanPreferencesKey("sync_while_charging")
         val SYNC_BEFORE_PLAYBACK = booleanPreferencesKey("sync_before_playback")
         val SUPPORTED_EXTENSIONS = stringSetPreferencesKey("supported_extensions")
         val PREFERRED_PLAYER = stringPreferencesKey("preferred_player")
         val PLAYER_SELECTION_MODE = stringPreferencesKey("player_selection_mode")
+        val SECURE_STREAMING = booleanPreferencesKey("secure_streaming")
+        val RESUME_PLAYBACK = booleanPreferencesKey("resume_playback")
+        val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_random")
+        val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
+        val HARDWARE_DECODING = booleanPreferencesKey("hardware_decoding")
+        val SEEK_STEP = intPreferencesKey("seek_step_seconds")
         val THEME = stringPreferencesKey("theme")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val AMOLED = booleanPreferencesKey("amoled_black")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
     }
 
+    private inline fun <reified T : Enum<T>> enumOr(value: String?, default: T): T =
+        value?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
+
     val settingsFlow: Flow<AppSettings> = dataStore.data
         .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
-        .map { preferences ->
+        .map { p ->
+            val d = AppSettings()
             AppSettings(
-                randomMode = RandomMode.valueOf(
-                    preferences[PreferencesKeys.RANDOM_MODE] ?: RandomMode.UNIFORM.name
-                ),
-                playOnShakeEnabled = preferences[PreferencesKeys.PLAY_ON_SHAKE] ?: true,
-                smartShuffleHistoryLimit = preferences[PreferencesKeys.SMART_SHUFFLE_LIMIT] ?: 50,
-                autoSyncEnabled = preferences[PreferencesKeys.AUTO_SYNC] ?: true,
-                syncIntervalHours = preferences[PreferencesKeys.SYNC_INTERVAL] ?: 6,
-                syncWifiOnly = preferences[PreferencesKeys.SYNC_WIFI_ONLY] ?: true,
-                syncOnMobile = preferences[PreferencesKeys.SYNC_ON_MOBILE] ?: false,
-                syncWhileCharging = preferences[PreferencesKeys.SYNC_WHILE_CHARGING] ?: false,
-                syncBeforePlayback = preferences[PreferencesKeys.SYNC_BEFORE_PLAYBACK] ?: false,
-                supportedExtensions = (preferences[PreferencesKeys.SUPPORTED_EXTENSIONS] ?: AppSettings().supportedExtensions.toSet()).toList(),
-                preferredPlayerPackage = preferences[PreferencesKeys.PREFERRED_PLAYER],
-                playerSelectionMode = PlayerSelectionMode.valueOf(
-                    preferences[PreferencesKeys.PLAYER_SELECTION_MODE] ?: PlayerSelectionMode.SYSTEM_DEFAULT.name
-                ),
-                theme = AppTheme.valueOf(
-                    preferences[PreferencesKeys.THEME] ?: AppTheme.SYSTEM.name
-                ),
-                accentColorHex = preferences[PreferencesKeys.ACCENT_COLOR] ?: "#3B82F6"
+                randomMode = enumOr(p[Keys.RANDOM_MODE], d.randomMode),
+                smartShuffleHistoryLimit = p[Keys.SMART_SHUFFLE_LIMIT] ?: d.smartShuffleHistoryLimit,
+                playOnShakeEnabled = p[Keys.PLAY_ON_SHAKE] ?: d.playOnShakeEnabled,
+                diceFavoritesOnly = p[Keys.DICE_FAVORITES_ONLY] ?: d.diceFavoritesOnly,
+                diceUnwatchedOnly = p[Keys.DICE_UNWATCHED_ONLY] ?: d.diceUnwatchedOnly,
+                diceSourceIds = p[Keys.DICE_SOURCE_IDS] ?: d.diceSourceIds,
+                autoSyncEnabled = p[Keys.AUTO_SYNC] ?: d.autoSyncEnabled,
+                syncIntervalHours = p[Keys.SYNC_INTERVAL] ?: d.syncIntervalHours,
+                syncWifiOnly = p[Keys.SYNC_WIFI_ONLY] ?: d.syncWifiOnly,
+                syncWhileCharging = p[Keys.SYNC_WHILE_CHARGING] ?: d.syncWhileCharging,
+                syncBeforePlayback = p[Keys.SYNC_BEFORE_PLAYBACK] ?: d.syncBeforePlayback,
+                supportedExtensions = (p[Keys.SUPPORTED_EXTENSIONS] ?: d.supportedExtensions.toSet()).toList(),
+                preferredPlayerPackage = p[Keys.PREFERRED_PLAYER],
+                playerSelectionMode = enumOr(p[Keys.PLAYER_SELECTION_MODE], d.playerSelectionMode),
+                secureStreaming = p[Keys.SECURE_STREAMING] ?: d.secureStreaming,
+                resumePlayback = p[Keys.RESUME_PLAYBACK] ?: d.resumePlayback,
+                autoPlayNextRandom = p[Keys.AUTO_PLAY_NEXT] ?: d.autoPlayNextRandom,
+                backgroundPlayback = p[Keys.BACKGROUND_PLAYBACK] ?: d.backgroundPlayback,
+                hardwareDecoding = p[Keys.HARDWARE_DECODING] ?: d.hardwareDecoding,
+                seekStepSeconds = p[Keys.SEEK_STEP] ?: d.seekStepSeconds,
+                theme = enumOr(p[Keys.THEME], d.theme),
+                dynamicColor = p[Keys.DYNAMIC_COLOR] ?: d.dynamicColor,
+                amoledBlack = p[Keys.AMOLED] ?: d.amoledBlack,
+                accentColorHex = p[Keys.ACCENT_COLOR] ?: d.accentColorHex
             )
         }
+        .distinctUntilChanged()
 
-    suspend fun updateRandomMode(mode: RandomMode) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.RANDOM_MODE] = mode.name
-        }
+    private suspend fun <T> set(key: Preferences.Key<T>, value: T?) {
+        dataStore.edit { if (value == null) it.remove(key) else it[key] = value }
     }
 
-    suspend fun updateSmartShuffleLimit(limit: Int) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SMART_SHUFFLE_LIMIT] = limit
-        }
-    }
+    suspend fun updateRandomMode(mode: RandomMode) = set(Keys.RANDOM_MODE, mode.name)
+    suspend fun updateSmartShuffleLimit(limit: Int) = set(Keys.SMART_SHUFFLE_LIMIT, limit)
+    suspend fun updatePlayOnShake(enabled: Boolean) = set(Keys.PLAY_ON_SHAKE, enabled)
+    suspend fun updateDiceFavoritesOnly(enabled: Boolean) = set(Keys.DICE_FAVORITES_ONLY, enabled)
+    suspend fun updateDiceUnwatchedOnly(enabled: Boolean) = set(Keys.DICE_UNWATCHED_ONLY, enabled)
+    suspend fun updateDiceSourceIds(ids: Set<String>) = set(Keys.DICE_SOURCE_IDS, ids)
+    suspend fun updateAutoSync(enabled: Boolean) = set(Keys.AUTO_SYNC, enabled)
+    suspend fun updateSyncInterval(hours: Int) = set(Keys.SYNC_INTERVAL, hours)
+    suspend fun updateSyncWifiOnly(wifiOnly: Boolean) = set(Keys.SYNC_WIFI_ONLY, wifiOnly)
+    suspend fun updateSyncWhileCharging(enabled: Boolean) = set(Keys.SYNC_WHILE_CHARGING, enabled)
+    suspend fun updateSyncBeforePlayback(enabled: Boolean) = set(Keys.SYNC_BEFORE_PLAYBACK, enabled)
+    suspend fun updateSupportedExtensions(extensions: List<String>) = set(Keys.SUPPORTED_EXTENSIONS, extensions.toSet())
+    suspend fun updatePreferredPlayer(packageName: String?) = set(Keys.PREFERRED_PLAYER, packageName)
+    suspend fun updatePlayerSelectionMode(mode: PlayerSelectionMode) = set(Keys.PLAYER_SELECTION_MODE, mode.name)
+    suspend fun updateSecureStreaming(enabled: Boolean) = set(Keys.SECURE_STREAMING, enabled)
+    suspend fun updateResumePlayback(enabled: Boolean) = set(Keys.RESUME_PLAYBACK, enabled)
+    suspend fun updateAutoPlayNext(enabled: Boolean) = set(Keys.AUTO_PLAY_NEXT, enabled)
+    suspend fun updateBackgroundPlayback(enabled: Boolean) = set(Keys.BACKGROUND_PLAYBACK, enabled)
+    suspend fun updateHardwareDecoding(enabled: Boolean) = set(Keys.HARDWARE_DECODING, enabled)
+    suspend fun updateSeekStep(seconds: Int) = set(Keys.SEEK_STEP, seconds)
+    suspend fun updateTheme(theme: AppTheme) = set(Keys.THEME, theme.name)
+    suspend fun updateDynamicColor(enabled: Boolean) = set(Keys.DYNAMIC_COLOR, enabled)
+    suspend fun updateAmoled(enabled: Boolean) = set(Keys.AMOLED, enabled)
+    suspend fun updateAccentColor(hex: String) = set(Keys.ACCENT_COLOR, hex)
 
-    suspend fun updateAutoSync(enabled: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.AUTO_SYNC] = enabled
-        }
-    }
+    /** Raw access for backup/restore. */
+    suspend fun snapshot(): Preferences = dataStore.data.catch { emit(emptyPreferences()) }.first()
 
-    suspend fun updateSyncInterval(hours: Int) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SYNC_INTERVAL] = hours
-        }
-    }
-
-    suspend fun updateSyncWifiOnly(wifiOnly: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SYNC_WIFI_ONLY] = wifiOnly
-        }
-    }
-
-    suspend fun updateSyncOnMobile(onMobile: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SYNC_ON_MOBILE] = onMobile
-        }
-    }
-
-    suspend fun updatePlayOnShake(playOnShake: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.PLAY_ON_SHAKE] = playOnShake
-        }
-    }
-
-    suspend fun updateSyncWhileCharging(whileCharging: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SYNC_WHILE_CHARGING] = whileCharging
-        }
-    }
-
-    suspend fun updateSyncBeforePlayback(beforePlayback: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SYNC_BEFORE_PLAYBACK] = beforePlayback
-        }
-    }
-
-    suspend fun updateSupportedExtensions(extensions: List<String>) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUPPORTED_EXTENSIONS] = extensions.toSet()
-        }
-    }
-
-    suspend fun updatePreferredPlayer(packageName: String?) {
-        dataStore.edit { preferences ->
-            if (packageName != null) {
-                preferences[PreferencesKeys.PREFERRED_PLAYER] = packageName
-            } else {
-                preferences.remove(PreferencesKeys.PREFERRED_PLAYER)
-            }
-        }
-    }
-
-    suspend fun updatePlayerSelectionMode(mode: PlayerSelectionMode) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.PLAYER_SELECTION_MODE] = mode.name
-        }
-    }
-
-    suspend fun updateTheme(theme: AppTheme) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.THEME] = theme.name
-        }
-    }
-
-    suspend fun updateAccentColor(hex: String) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.ACCENT_COLOR] = hex
-        }
+    suspend fun restore(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        dataStore.edit(block)
     }
 }

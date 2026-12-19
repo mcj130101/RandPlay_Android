@@ -1,71 +1,28 @@
 package com.mcj130101.randplayer.playback
 
-import android.net.Uri
-import com.mcj130101.randplayer.data.local.SecureCredentialStore
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
-import com.mcj130101.randplayer.data.repository.SourceRepository
-import jcifs.smb.NtlmPasswordAuthenticator
-import jcifs.smb.SmbFile
+import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
+import com.mcj130101.randplayer.data.smb.SmbContextProvider
+import com.mcj130101.randplayer.data.smb.SmbReadAhead
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.IOException
+import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SmbPlaybackProvider @Inject constructor(
-    private val sourceRepository: SourceRepository,
-    private val credentialStore: SecureCredentialStore
+    private val contextProvider: SmbContextProvider
 ) : VideoPlaybackProvider {
 
-    override suspend fun prepare(video: VideoEntity): PlaybackSource = withContext(Dispatchers.IO) {
-        val source = sourceRepository.getSourceById(video.sourceId)
-        
-        val auth = if (source?.credentialId != null) {
-            val cred = credentialStore.getCredential(source.credentialId)
-            if (cred != null) {
-                NtlmPasswordAuthenticator(cred.domain ?: "", cred.username, cred.password)
-            } else {
-                NtlmPasswordAuthenticator()
-            }
-        } else {
-            NtlmPasswordAuthenticator()
+    override suspend fun prepare(video: VideoEntity, source: VideoSourceEntity): PlaybackSource =
+        withContext(Dispatchers.IO) {
+            val ctx = contextProvider.contextForSource(source)
+            // Reading the size both verifies the file is reachable and warms the size cache
+            // used by the player / proxy, saving a round-trip when playback starts.
+            val size = SmbReadAhead.length(ctx, video.id)
+            if (size <= 0L) throw FileNotFoundException("SMB file unavailable: ${video.fileName}")
+            contextProvider.registerUrl(video.id, source)
+            PlaybackSource.Smb(video, video.id, source)
         }
-
-        val prop = java.util.Properties()
-        prop.setProperty("jcifs.smb.client.enableSMB2", "true")
-        prop.setProperty("jcifs.smb.client.useSMB2Negotiation", "true")
-        prop.setProperty("jcifs.resolveOrder", "DNS")
-        prop.setProperty("jcifs.smb.client.connTimeout", "3000")
-        prop.setProperty("jcifs.smb.client.responseTimeout", "3000")
-        prop.setProperty("jcifs.smb.client.soTimeout", "3000")
-        val config = jcifs.config.PropertyConfiguration(prop)
-        val baseContext = jcifs.context.BaseContext(config)
-        val context = baseContext.withCredentials(auth)
-
-        try {
-            SmbFile(video.id, context).use { smbFile ->
-                if (!smbFile.exists()) {
-                    throw IOException("SMB file or share unavailable: ${video.id}")
-                }
-            }
-        } catch (e: Exception) {
-            throw IOException("SMB storage offline or unreachable: ${e.message}", e)
-        }
-
-        val uri = if (source?.credentialId != null) {
-            val cred = credentialStore.getCredential(source.credentialId)
-            if (cred != null) {
-                val encodedUser = Uri.encode(cred.username)
-                val encodedPass = Uri.encode(cred.password)
-                video.id.replace("smb://", "smb://$encodedUser:$encodedPass@")
-            } else {
-                video.id
-            }
-        } else {
-            video.id
-        }
-
-        PlaybackSource.Stream(uri)
-    }
 }

@@ -2,26 +2,33 @@ package com.mcj130101.randplayer.sync
 
 import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
+import android.util.Log
 import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.local.entity.SyncLogEntity
 import com.mcj130101.randplayer.data.local.entity.SyncStatus
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
-import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.repository.SourceRepository
 import com.mcj130101.randplayer.data.repository.VideoRepository
 import com.mcj130101.randplayer.data.scanner.LocalVideoScanner
 import com.mcj130101.randplayer.data.scanner.SmbVideoScanner
-import com.mcj130101.randplayer.data.local.SecureCredentialStore
+import com.mcj130101.randplayer.data.smb.SmbContextProvider
 import com.mcj130101.randplayer.domain.scanner.ScanEvent
 import com.mcj130101.randplayer.domain.scanner.VideoSourceScanner
 import dagger.hilt.android.qualifiers.ApplicationContext
-import jcifs.smb.NtlmPasswordAuthenticator
 import jcifs.smb.SmbFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,148 +39,140 @@ class SyncCoordinator @Inject constructor(
     private val videoRepository: VideoRepository,
     private val localScanner: LocalVideoScanner,
     private val smbScanner: SmbVideoScanner,
-    private val credentialStore: SecureCredentialStore
+    private val smbContextProvider: SmbContextProvider
 ) {
-    private val syncMutex = Mutex()
-    private val activeSyncs = mutableSetOf<String>()
+    private val _activeSyncs = MutableStateFlow<Set<String>>(emptySet())
+    /** Ids of sources currently syncing. */
+    val activeSyncs: StateFlow<Set<String>> = _activeSyncs.asStateFlow()
 
     suspend fun syncSource(sourceId: String) = withContext(Dispatchers.IO) {
-        syncMutex.withLock {
-            if (activeSyncs.contains(sourceId)) return@withContext
-            activeSyncs.add(sourceId)
-        }
+        var claimed = false
+        _activeSyncs.update { if (sourceId in it) it else { claimed = true; it + sourceId } }
+        if (!claimed) return@withContext
 
         try {
             val source = sourceRepository.getSourceById(sourceId) ?: return@withContext
             if (!source.enabled) return@withContext
 
             sourceRepository.updateSyncStatus(sourceId, SyncStatus.SYNCING)
-
             val scanner: VideoSourceScanner = when (source.type) {
                 SourceType.LOCAL -> localScanner
                 SourceType.SMB -> smbScanner
             }
 
-            val discoveredVideos = mutableListOf<VideoEntity>()
+            val scanStartedAt = System.currentTimeMillis()
+            val batch = ArrayList<VideoEntity>(BATCH_SIZE)
+            var found = 0
+            var added = 0
+            var complete = false
             var error: String? = null
+            var networkError = false
 
             try {
                 scanner.scan(source).collect { event ->
                     when (event) {
-                        is ScanEvent.FileFound -> discoveredVideos.add(event.video)
+                        is ScanEvent.FileFound -> {
+                            batch.add(event.video)
+                            found++
+                            if (batch.size >= BATCH_SIZE) {
+                                added += videoRepository.upsertScanned(batch)
+                                batch.clear()
+                            }
+                        }
+                        is ScanEvent.Completed -> complete = event.complete
                         is ScanEvent.Error -> error = event.message
-                        else -> {}
+                        else -> Unit
                     }
                 }
+                if (batch.isNotEmpty()) added += videoRepository.upsertScanned(batch)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.toString()
+                networkError = isNetworkError(e)
             }
 
             if (error != null) {
-                // Determine if it's an offline/network error
-                val status = if (isNetworkError(error)) SyncStatus.OFFLINE else SyncStatus.ERROR
-
+                val status = if (networkError || looksLikeNetworkError(error)) SyncStatus.OFFLINE else SyncStatus.ERROR
                 sourceRepository.updateSyncStatus(sourceId, status, error)
-                sourceRepository.addSyncLog(SyncLogEntity(
-                    sourceId = sourceId,
-                    timestamp = System.currentTimeMillis(),
-                    isError = true,
-                    message = "Sync failed: $error"
-                ))
+                sourceRepository.addSyncLog(
+                    SyncLogEntity(sourceId = sourceId, timestamp = System.currentTimeMillis(),
+                        isError = true, message = "Sync failed: $error")
+                )
             } else {
-                updateDatabase(source, discoveredVideos)
+                // Only prune when every folder was readable; otherwise a transient error on one
+                // subfolder would wipe its videos (and their favourites/history).
+                val deleted = if (complete) videoRepository.deleteStale(sourceId, scanStartedAt) else 0
                 sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
-                sourceRepository.addSyncLog(SyncLogEntity(
-                    sourceId = sourceId,
-                    timestamp = System.currentTimeMillis(),
-                    isError = false,
-                    message = "Sync completed successfully. Found ${discoveredVideos.size} videos.",
-                    itemsAdded = discoveredVideos.size
-                ))
+                val note = if (complete) "" else " Some folders could not be read; nothing was removed."
+                sourceRepository.addSyncLog(
+                    SyncLogEntity(
+                        sourceId = sourceId,
+                        timestamp = System.currentTimeMillis(),
+                        isError = false,
+                        message = "Sync completed. Found $found videos ($added new, $deleted removed).$note",
+                        itemsAdded = added,
+                        itemsUpdated = found - added,
+                        itemsDeleted = deleted
+                    )
+                )
             }
         } finally {
-            syncMutex.withLock {
-                activeSyncs.remove(sourceId)
-            }
+            _activeSyncs.update { it - sourceId }
         }
     }
 
     suspend fun pingSource(sourceId: String) = withContext(Dispatchers.IO) {
+        val source = sourceRepository.getSourceById(sourceId) ?: return@withContext
+        if (sourceId in _activeSyncs.value) return@withContext
         try {
-            val source = sourceRepository.getSourceById(sourceId) ?: return@withContext
             if (source.type == SourceType.LOCAL) {
-                try {
-                    val rootUri = Uri.parse(source.location)
-                    val rootDoc = DocumentFile.fromTreeUri(context, rootUri)
-                        ?: DocumentFile.fromSingleUri(context, rootUri)
-                    if (rootDoc != null && rootDoc.exists() && rootDoc.canRead()) {
-                        sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
-                    } else {
-                        sourceRepository.updateSyncStatus(sourceId, SyncStatus.OFFLINE, "Local storage unavailable")
-                    }
-                } catch (e: Exception) {
-                    sourceRepository.updateSyncStatus(sourceId, SyncStatus.OFFLINE, e.localizedMessage ?: "Local storage error")
-                }
+                val treeUri = Uri.parse(source.location)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri, DocumentsContract.getTreeDocumentId(treeUri)
+                )
+                val ok = context.contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+                    ?.use { it.moveToFirst() } ?: false
+                if (ok) sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
+                else sourceRepository.updateSyncStatus(sourceId, SyncStatus.OFFLINE, "Local storage unavailable")
                 return@withContext
             }
 
-            // Lightweight ping for SMB source
-            val auth = if (source.credentialId != null) {
-                val cred = credentialStore.getCredential(source.credentialId)
-                if (cred != null) {
-                    NtlmPasswordAuthenticator(cred.domain ?: "", cred.username, cred.password)
-                } else {
-                    NtlmPasswordAuthenticator()
-                }
-            } else {
-                NtlmPasswordAuthenticator()
+            val ctx = smbContextProvider.contextForSource(source)
+            SmbFile(smbContextProvider.rootUrl(source), ctx).use { folder ->
+                if (folder.exists()) sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
+                else sourceRepository.updateSyncStatus(sourceId, SyncStatus.OFFLINE, "Share does not exist")
             }
-
-            val prop = java.util.Properties()
-            prop.setProperty("jcifs.smb.client.enableSMB2", "true")
-            prop.setProperty("jcifs.smb.client.useSMB2Negotiation", "true")
-            prop.setProperty("jcifs.resolveOrder", "DNS")
-            val config = jcifs.config.PropertyConfiguration(prop)
-            val baseContext = jcifs.context.BaseContext(config)
-            val context = baseContext.withCredentials(auth)
-
-            val cleanLocation = source.location.trim('/').replace("//", "/")
-            val rootUrl = "smb://$cleanLocation/"
-
-            try {
-                SmbFile(rootUrl, context).use { folder ->
-                    if (folder.exists()) {
-                        folder.listFiles()
-                        sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
-                    } else {
-                        sourceRepository.updateSyncStatus(sourceId, SyncStatus.OFFLINE, "Share does not exist")
-                    }
-                }
-            } catch (e: Exception) {
-                val errorMsg = e.localizedMessage ?: e.toString()
-                val status = if (isNetworkError(errorMsg)) SyncStatus.OFFLINE else SyncStatus.ERROR
-                sourceRepository.updateSyncStatus(sourceId, status, errorMsg)
-            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Ignore
+            Log.w(TAG, "Ping failed for $sourceId", e)
+            val msg = e.localizedMessage ?: e.toString()
+            val status = if (isNetworkError(e) || looksLikeNetworkError(msg)) SyncStatus.OFFLINE else SyncStatus.ERROR
+            sourceRepository.updateSyncStatus(sourceId, status, msg)
         }
     }
 
-    private suspend fun updateDatabase(source: VideoSourceEntity, discovered: List<VideoEntity>) {
-        if (discovered.isEmpty()) {
-            // Optional: Should we delete old videos if none found? 
-            // For now, let's keep them unless we are sure the source is accessible and empty.
-            return
+    private fun isNetworkError(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is SocketTimeoutException || t is UnknownHostException ||
+                t is ConnectException || t is NoRouteToHostException ||
+                t is jcifs.util.transport.ConnectionTimeoutException
+            ) return true
+            if (t is jcifs.smb.SmbException && t.cause is IOException && t.cause !is jcifs.smb.SmbException) return true
+            t = t.cause
         }
-        videoRepository.insertVideos(discovered)
+        return false
     }
 
-    private fun isNetworkError(errorMsg: String?): Boolean {
-        if (errorMsg == null) return false
-        return errorMsg.contains("Timeout", ignoreCase = true) ||
-               errorMsg.contains("UnknownHost", ignoreCase = true) ||
-               errorMsg.contains("Unreachable", ignoreCase = true) ||
-               errorMsg.contains("Network is unreachable", ignoreCase = true) ||
-               errorMsg.contains("failed to connect", ignoreCase = true)
+    /** Fallback for errors that only reach us as text (e.g. ScanEvent.Error). */
+    private fun looksLikeNetworkError(msg: String): Boolean =
+        listOf("Timeout", "UnknownHost", "Unreachable", "failed to connect", "ConnectException", "No route")
+            .any { msg.contains(it, ignoreCase = true) }
+
+    private companion object {
+        const val TAG = "SyncCoordinator"
+        const val BATCH_SIZE = 250
     }
 }

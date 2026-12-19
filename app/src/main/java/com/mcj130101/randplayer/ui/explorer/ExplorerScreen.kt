@@ -75,7 +75,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mcj130101.randplayer.data.local.entity.VideoEntity
+import com.mcj130101.randplayer.data.local.dao.VideoFlags
+import com.mcj130101.randplayer.ui.components.VideoThumbnail
 import com.mcj130101.randplayer.domain.browser.BrowserFileItem
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -92,31 +93,7 @@ fun ExplorerScreen(
     var fileToRename by remember { mutableStateOf<BrowserFileItem?>(null) }
     var fileToDelete by remember { mutableStateOf<BrowserFileItem?>(null) }
 
-    val displayFiles = remember(uiState.searchQuery, uiState.files, uiState.indexedVideos) {
-        if (uiState.searchQuery.isEmpty()) {
-            uiState.files
-        } else {
-            val query = uiState.searchQuery.lowercase()
-            val directMatches = uiState.files.filter { it.name.lowercase().contains(query) }
-            val directPaths = directMatches.map { it.path }.toSet()
-
-            val indexedMatches = uiState.indexedVideos.filter { video ->
-                video.fileName.lowercase().contains(query) || video.path.lowercase().contains(query)
-            }.map { video ->
-                BrowserFileItem(
-                    id = video.id,
-                    name = video.fileName,
-                    isDirectory = false,
-                    size = video.sizeBytes ?: 0L,
-                    lastModified = video.modifiedTimestamp ?: 0L,
-                    path = video.path,
-                    mimeType = null
-                )
-            }.filter { it.path !in directPaths }
-
-            directMatches + indexedMatches
-        }
-    }
+    val displayFiles = uiState.displayFiles
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -198,12 +175,9 @@ fun ExplorerScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         items(displayFiles, key = { it.id.ifEmpty { it.path } }) { file ->
-                            val videoEntity = remember(file, uiState.indexedVideos) {
-                                uiState.indexedVideos.find { it.id == file.id || it.path == file.path }
-                            }
                             FileListItem(
                                 file = file,
-                                videoEntity = videoEntity,
+                                flags = uiState.flags[file.id],
                                 onClick = {
                                     if (file.isDirectory) viewModel.navigateTo(file.path)
                                     else viewModel.playFile(file)
@@ -304,7 +278,7 @@ fun Breadcrumbs(crumbs: List<Pair<String, String>>, onCrumbClick: (String) -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        items(crumbs.size) { index ->
+        items(crumbs.size, key = { crumbs[it].second }) { index ->
             val (name, path) = crumbs[index]
             val isCurrent = index == crumbs.lastIndex
 
@@ -335,7 +309,7 @@ fun Breadcrumbs(crumbs: List<Pair<String, String>>, onCrumbClick: (String) -> Un
 @Composable
 fun FileListItem(
     file: BrowserFileItem,
-    videoEntity: VideoEntity?,
+    flags: VideoFlags?,
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -344,8 +318,8 @@ fun FileListItem(
     onDelete: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val isFavorite = videoEntity?.isFavorite == true
-    val isExcluded = videoEntity?.isExcluded == true
+    val isFavorite = flags?.isFavorite == true
+    val isExcluded = flags?.isExcluded == true
 
     Card(
         modifier = Modifier
@@ -362,24 +336,28 @@ fun FileListItem(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (file.isDirectory) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = when {
-                            file.isDirectory -> Icons.Default.Folder
-                            file.name.lowercase().endsWith(".mp4") || file.name.lowercase().endsWith(".mkv") || file.name.lowercase().endsWith(".webm") || file.name.lowercase().endsWith(".avi") -> Icons.Default.Movie
-                            file.name.lowercase().endsWith(".mp3") || file.name.lowercase().endsWith(".wav") || file.name.lowercase().endsWith(".ogg") || file.name.lowercase().endsWith(".flac") -> Icons.Default.Audiotrack
-                            file.name.lowercase().endsWith(".jpg") || file.name.lowercase().endsWith(".png") || file.name.lowercase().endsWith(".gif") || file.name.lowercase().endsWith(".jpeg") -> Icons.Default.Image
-                            else -> Icons.Default.Description
-                        },
-                        contentDescription = null,
-                        tint = if (file.isDirectory) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
+            if (!file.isDirectory && flags != null) {
+                VideoThumbnail(videoId = file.id, modifier = Modifier.size(width = 72.dp, height = 44.dp))
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (file.isDirectory) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = when {
+                                file.isDirectory -> Icons.Default.Folder
+                                file.name.lowercase().endsWith(".mp4") || file.name.lowercase().endsWith(".mkv") || file.name.lowercase().endsWith(".webm") || file.name.lowercase().endsWith(".avi") -> Icons.Default.Movie
+                                file.name.lowercase().endsWith(".mp3") || file.name.lowercase().endsWith(".wav") || file.name.lowercase().endsWith(".ogg") || file.name.lowercase().endsWith(".flac") -> Icons.Default.Audiotrack
+                                file.name.lowercase().endsWith(".jpg") || file.name.lowercase().endsWith(".png") || file.name.lowercase().endsWith(".gif") || file.name.lowercase().endsWith(".jpeg") -> Icons.Default.Image
+                                else -> Icons.Default.Description
+                            },
+                            contentDescription = null,
+                            tint = if (file.isDirectory) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 

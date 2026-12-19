@@ -44,7 +44,7 @@ object AppModule {
             context,
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
-        ).build()
+        ).addMigrations(*AppDatabase.ALL_MIGRATIONS).build()
     }
 
     @Provides

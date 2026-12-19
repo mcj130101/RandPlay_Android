@@ -1,3 +1,177 @@
 <resources>
     <string name="app_name">RandPlayer</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="off">Off</string>
+    <string name="like">Add to liked</string>
+    <string name="unlike">Remove from liked</string>
+    <string name="more_options">More options</string>
+    <string name="all_sources">All sources</string>
+    <string name="settings">Settings</string>
+    <string name="explorer">Explorer</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">Home</string>
+    <string name="tab_history">History</string>
+    <string name="tab_liked">Liked</string>
+    <string name="tab_sources">Sources</string>
+
+    <!-- Playback errors -->
+    <string name="error_no_sources">Add a video source first (Sources tab).</string>
+    <string name="error_no_videos">No playable videos match. Sync your sources or relax the dice filters in Settings.</string>
+    <string name="error_video_not_found">This video is no longer in your library.</string>
+    <string name="error_source_disabled">This source is disabled.</string>
+    <string name="error_source_offline">Couldn\'t reach the source. Check the network or that the share is online.</string>
+    <string name="error_file_unavailable">The file couldn\'t be found. It may have been moved or deleted.</string>
+    <string name="error_no_player_app">No app can play this video.</string>
+    <string name="open_video_with">Open video with…</string>
+
+    <!-- Notifications / system surfaces -->
+    <string name="channel_sync">Library sync</string>
+    <string name="channel_streaming">Network streaming</string>
+    <string name="notif_syncing">Syncing your video library…</string>
+    <string name="notif_streaming_title">Streaming to video player</string>
+    <string name="notif_streaming_text">Serving a network video securely to your player app</string>
+    <string name="action_stop">Stop</string>
+    <string name="tile_label">Random video</string>
+    <string name="shortcut_roll_short">Roll dice</string>
+    <string name="shortcut_roll_long">Play a random video</string>
+    <string name="widget_description">Tap to play a random video</string>
+    <string name="widget_roll">Roll</string>
+    <string name="widget_roll_hint">Play a random video</string>
+
+    <!-- Built-in player -->
+    <string name="player_label">RandPlayer</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_audio_track">Audio track</string>
+    <string name="player_no_tracks">No tracks available</string>
+    <string name="player_volume_boost">Volume boost</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_load_subtitle">Load subtitle file…</string>
+    <string name="player_subtitle_size">Subtitle size</string>
+    <string name="player_speed">Playback speed</string>
+    <string name="player_scale">Video size</string>
+    <string name="player_scale_fit">Fit</string>
+    <string name="player_scale_crop">Crop</string>
+    <string name="player_scale_stretch">Stretch</string>
+    <string name="player_orientation">Orientation</string>
+    <string name="player_orientation_auto">Auto (video)</string>
+    <string name="player_orientation_sensor">Sensor</string>
+    <string name="player_orientation_landscape">Landscape</string>
+    <string name="player_orientation_portrait">Portrait</string>
+    <string name="player_repeat_one">Repeat this video</string>
+    <string name="player_background_play">Background playback</string>
+    <string name="player_hw_decoding">Hardware decoding</string>
+    <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_sleep_timer_remaining">Sleep timer · %1$d min left</string>
+    <string name="player_end_of_video">End of video</string>
+    <string name="player_info">Video info</string>
+    <string name="player_lock">Lock controls</string>
+    <string name="player_unlock">Unlock controls</string>
+    <string name="player_rotate">Rotate screen</string>
+    <string name="player_pip">Picture-in-picture</string>
+    <string name="player_previous">Previous</string>
+    <string name="player_rewind">Rewind</string>
+    <string name="player_forward">Fast forward</string>
+    <string name="player_next_random">Next random</string>
+    <string name="player_resumed_at">Resumed at %1$s</string>
+    <string name="player_start_over">Start over</string>
+    <string name="player_switch_decoder">Switch decoder</string>
+    <string name="player_error_decoder">This device can\'t decode this video or audio format with the current decoder. Try switching between hardware and software decoding.</string>
+    <string name="player_error_format">This file format isn\'t supported or the file is damaged.</string>
+    <string name="player_error_network">Lost connection to the network share.</string>
+    <string name="player_error_generic">Playback failed (%1$s).</string>
+
+    <!-- Settings -->
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_hint">Search settings…</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="section_randomization">Randomization</string>
+    <string name="section_playback">Playback</string>
+    <string name="section_sync">Synchronization</string>
+    <string name="section_data">Data</string>
+    <string name="section_about">About</string>
+
+    <string name="setting_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="setting_amoled">Pure black</string>
+    <string name="setting_amoled_desc">Use a true-black dark theme (saves power on OLED screens)</string>
+    <string name="setting_dynamic_color">Dynamic color</string>
+    <string name="setting_dynamic_color_desc">Use colors from your wallpaper</string>
+    <string name="setting_accent">Accent color</string>
+
+    <string name="setting_random_mode">Randomization mode</string>
+    <string name="mode_uniform">Uniform</string>
+    <string name="mode_uniform_desc">Every video has the same chance</string>
+    <string name="mode_weighted">Weighted</string>
+    <string name="mode_weighted_desc">Prefers less-played videos; liked ones count double</string>
+    <string name="mode_smart">Smart shuffle</string>
+    <string name="mode_smart_desc">Avoids recently played videos</string>
+    <string name="mode_folder">Random folder</string>
+    <string name="mode_folder_desc">Picks a folder first, then a video in it</string>
+    <string name="setting_history_limit">Avoid last N played</string>
+    <string name="setting_dice_favorites">Liked only</string>
+    <string name="setting_dice_favorites_desc">The dice only picks liked videos</string>
+    <string name="setting_dice_unwatched">Unwatched only</string>
+    <string name="setting_dice_unwatched_desc">The dice only picks videos you haven\'t played</string>
+    <string name="setting_dice_sources">Sources for the dice</string>
+    <string name="setting_dice_sources_hint">Choose which sources the dice may pick from. None selected = all.</string>
+    <string name="setting_play_on_shake">Play on shake</string>
+    <string name="setting_play_on_shake_desc">Shake the phone on the home screen to roll</string>
+
+    <string name="setting_player">Video player</string>
+    <string name="player_mode_builtin">Built-in player</string>
+    <string name="player_mode_default">System default</string>
+    <string name="player_mode_ask">Ask every time</string>
+    <string name="player_mode_specific">Specific app</string>
+    <string name="choose_player_app">Choose a video player</string>
+    <string name="no_player_apps">No other video player apps are installed.</string>
+    <string name="setting_secure_streaming">Secure network streaming</string>
+    <string name="setting_secure_streaming_desc">External players get network videos through a private local link instead of an smb:// link containing your password. Turn off only if your player needs direct SMB access.</string>
+    <string name="setting_resume">Resume where you left off</string>
+    <string name="setting_resume_desc">Built-in player continues from the last position</string>
+    <string name="setting_autoplay_next">Auto-play next random</string>
+    <string name="setting_autoplay_next_desc">When a video ends, roll and play another</string>
+    <string name="setting_background_desc">Keep playing audio when you leave the player</string>
+    <string name="setting_hw_desc">Faster and more efficient. Turn off if a video shows artefacts or won\'t play.</string>
+    <string name="setting_seek_step">Double-tap seek</string>
+
+    <string name="setting_auto_sync">Auto sync sources</string>
+    <string name="setting_auto_sync_desc">Periodically rescan your sources in the background</string>
+    <string name="setting_sync_interval">Sync interval</string>
+    <string name="setting_wifi_only">Wi-Fi only</string>
+    <string name="setting_wifi_only_desc">Sync only on unmetered networks</string>
+    <string name="setting_charging_only">Only while charging</string>
+    <string name="setting_charging_only_desc">Wait until the device is charging</string>
+    <string name="setting_sync_before_play">Sync before playback</string>
+    <string name="setting_sync_before_play_desc">Start a background sync each time you roll</string>
+
+    <string name="setting_backup">Back up</string>
+    <string name="setting_backup_desc">Save likes, history, play counts, sources and settings to a file (passwords are not included)</string>
+    <string name="setting_restore">Restore</string>
+    <string name="setting_restore_desc">Merge a backup file into this device</string>
+    <string name="backup_done">Backup saved (%1$d videos with data).</string>
+    <string name="restore_done">Restored %1$d sources, %2$d videos, %3$d history entries. Re-enter passwords for network sources.</string>
+    <string name="backup_failed">Failed: %1$s</string>
+
+    <string name="about_app">About RandPlayer</string>
+    <string name="about_version">Version %1$s · Random video player</string>
+
+    <!-- Stats -->
+    <string name="stats_title">Statistics</string>
+    <string name="stats_desc">Your viewing activity</string>
+    <string name="stats_videos">Videos</string>
+    <string name="stats_watched">Watched</string>
+    <string name="stats_favorites">Liked</string>
+    <string name="stats_plays">Plays</string>
+    <string name="stats_last_30_days">Plays · last 30 days</string>
+    <string name="stats_most_played">Most played</string>
+    <string name="stats_play_count">%1$d plays</string>
+    <string name="stats_by_source">Videos per source</string>
 </resources>

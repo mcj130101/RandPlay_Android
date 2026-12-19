@@ -8,7 +8,8 @@ sealed interface ScanEvent {
     data object Started : ScanEvent
     data class FileFound(val video: VideoEntity) : ScanEvent
     data class Progress(val scanned: Int, val discovered: Int) : ScanEvent
-    data class Completed(val added: Int, val updated: Int, val deleted: Int) : ScanEvent
+    /** [complete] is false when some folders could not be read; stale-row cleanup is skipped then. */
+    data class Completed(val added: Int, val updated: Int, val deleted: Int, val complete: Boolean = true) : ScanEvent
     data class Error(val message: String) : ScanEvent
 }
 

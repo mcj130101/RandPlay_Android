@@ -1,127 +1,110 @@
 package com.mcj130101.randplayer.data.scanner
 
-import com.mcj130101.randplayer.data.local.SecureCredentialStore
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.repository.SettingsRepository
+import com.mcj130101.randplayer.data.smb.SmbContextProvider
 import com.mcj130101.randplayer.domain.scanner.ScanEvent
 import com.mcj130101.randplayer.domain.scanner.VideoSourceScanner
-import jcifs.smb.NtlmPasswordAuthenticator
 import jcifs.smb.SmbFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SmbVideoScanner @Inject constructor(
-    private val credentialStore: SecureCredentialStore,
+    private val contextProvider: SmbContextProvider,
     private val settingsRepository: SettingsRepository
 ) : VideoSourceScanner {
 
-    override fun scan(source: VideoSourceEntity): Flow<ScanEvent> = flow {
-        emit(ScanEvent.Started)
+    override fun scan(source: VideoSourceEntity): Flow<ScanEvent> = channelFlow {
+        send(ScanEvent.Started)
 
-        val settings = settingsRepository.settingsFlow.first()
-        val supportedExtensions = settings.supportedExtensions.toSet()
-
-        if (source.location.isEmpty()) {
-            emit(ScanEvent.Error("Invalid SMB location: empty"))
-            return@flow
-        }
-        
-        val auth = if (source.credentialId != null) {
-            val cred = credentialStore.getCredential(source.credentialId)
-            if (cred != null) {
-                NtlmPasswordAuthenticator(cred.domain ?: "", cred.username, cred.password)
-            } else {
-                NtlmPasswordAuthenticator()
-            }
-        } else {
-            NtlmPasswordAuthenticator()
+        if (source.location.isBlank()) {
+            send(ScanEvent.Error("Invalid SMB location: empty"))
+            return@channelFlow
         }
 
-        val prop = java.util.Properties()
-        prop.setProperty("jcifs.smb.client.enableSMB2", "true")
-        prop.setProperty("jcifs.smb.client.useSMB2Negotiation", "true")
-        prop.setProperty("jcifs.resolveOrder", "DNS")
-        val config = jcifs.config.PropertyConfiguration(prop)
-        val baseContext = jcifs.context.BaseContext(config)
-        
-        // baseContext can trigger network on main thread if not careful
-        // but here we are inside flow which will be shifted to IO by flowOn
-        val context = baseContext.withCredentials(auth)
-        
-        // Ensure location doesn't have multiple leading slashes and starts with smb://
-        val cleanLocation = source.location.trim('/').replace("//", "/")
-        val rootUrl = "smb://$cleanLocation/"
+        val supportedExtensions = settingsRepository.settingsFlow.first().supportedExtensions.toSet()
+        val context = contextProvider.contextForSource(source)
+        val rootUrl = contextProvider.rootUrl(source)
 
-        try {
-            var scanned = 0
-            var discovered = 0
+        val scanned = AtomicInteger(0)
+        val discovered = AtomicInteger(0)
+        val complete = AtomicBoolean(true)
+        // Directory listings are network round-trips; run a few in parallel.
+        val permits = Semaphore(PARALLEL_LISTINGS)
 
-            suspend fun walk(url: String, relativePath: String) {
-                SmbFile(url, context).use { folder ->
-                    val files = try {
-                        folder.listFiles()
-                    } catch (e: Exception) {
-                        if (url == rootUrl) {
-                            throw e
-                        }
-                        emit(ScanEvent.Progress(scanned, discovered)) // Just to show we are still alive
-                        null
-                    }
-                    
-                    files?.forEach { file ->
-                        val name = file.name.removeSuffix("/")
-                        if (name == "." || name == "..") return@forEach
-                        
-                        scanned++
-                        val currentRelativePath = if (relativePath.isEmpty()) name else "$relativePath/$name"
+        suspend fun walk(url: String, relativePath: String) {
+            val files = permits.withPermit {
+                try {
+                    SmbFile(url, context).use { it.listFiles() }
+                } catch (e: Exception) {
+                    if (url == rootUrl) throw e
+                    complete.set(false)
+                    null
+                }
+            } ?: return
 
-                        if (file.isDirectory) {
-                            if (source.recursive) {
-                                walk(file.url.toString(), currentRelativePath)
-                            }
-                        } else {
-                            val ext = name.substringAfterLast('.', "")?.lowercase() ?: ""
-                            if (ext in supportedExtensions) {
-                                discovered++
-                                val video = VideoEntity(
-                                    id = file.url.toString(),
-                                    sourceId = source.id,
-                                    path = currentRelativePath,
-                                    fileName = name,
-                                    folderPath = relativePath,
-                                    extension = ext,
-                                    sizeBytes = file.length(),
-                                    modifiedTimestamp = file.lastModified(),
-                                    durationMs = null,
-                                    isFavorite = false,
-                                    isExcluded = false,
-                                    playCount = 0,
-                                    lastPlayedAt = null,
-                                    indexedAt = System.currentTimeMillis()
+            coroutineScope {
+                for (file in files) {
+                    val name = file.name.removeSuffix("/")
+                    if (name == "." || name == "..") continue
+                    val count = scanned.incrementAndGet()
+                    val childPath = if (relativePath.isEmpty()) name else "$relativePath/$name"
+
+                    if (file.isDirectory) {
+                        if (source.recursive) launch { walk(file.url.toString(), childPath) }
+                    } else {
+                        val ext = name.substringAfterLast('.', "").lowercase()
+                        if (ext in supportedExtensions) {
+                            discovered.incrementAndGet()
+                            send(
+                                ScanEvent.FileFound(
+                                    VideoEntity(
+                                        id = file.url.toString(),
+                                        sourceId = source.id,
+                                        path = childPath,
+                                        fileName = name,
+                                        folderPath = relativePath,
+                                        extension = ext,
+                                        sizeBytes = file.length(),
+                                        modifiedTimestamp = file.lastModified(),
+                                        durationMs = null,
+                                        isFavorite = false,
+                                        isExcluded = false,
+                                        playCount = 0,
+                                        lastPlayedAt = null,
+                                        indexedAt = System.currentTimeMillis()
+                                    )
                                 )
-                                emit(ScanEvent.FileFound(video))
-                            }
-                        }
-
-                        if (scanned % 20 == 0) { // More frequent updates for 2k+ files
-                            emit(ScanEvent.Progress(scanned, discovered))
+                            )
                         }
                     }
+                    if (count % 50 == 0) send(ScanEvent.Progress(count, discovered.get()))
                 }
             }
+        }
 
+        try {
             walk(rootUrl, "")
-            emit(ScanEvent.Completed(added = discovered, updated = 0, deleted = 0))
-            
+            send(ScanEvent.Completed(discovered.get(), 0, 0, complete.get()))
         } catch (e: Exception) {
-            emit(ScanEvent.Error("SMB Scan Error: ${e.toString()}"))
+            send(ScanEvent.Error("SMB Scan Error: $e"))
         }
     }.flowOn(Dispatchers.IO)
+
+    private companion object {
+        const val PARALLEL_LISTINGS = 4
+    }
 }

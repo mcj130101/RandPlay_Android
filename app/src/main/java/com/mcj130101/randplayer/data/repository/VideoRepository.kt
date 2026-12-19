@@ -1,6 +1,7 @@
 package com.mcj130101.randplayer.data.repository
 
 import com.mcj130101.randplayer.data.local.dao.VideoDao
+import com.mcj130101.randplayer.data.local.dao.VideoFlags
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -10,10 +11,6 @@ import javax.inject.Singleton
 class VideoRepository @Inject constructor(
     private val videoDao: VideoDao
 ) {
-    fun getAllVideos(): Flow<List<VideoEntity>> = videoDao.getAllVideos()
-    
-    fun getVideosBySource(sourceId: String): Flow<List<VideoEntity>> = videoDao.getVideosBySource(sourceId)
-    
     suspend fun getVideoById(id: String): VideoEntity? = videoDao.getVideoById(id)
 
     fun getVideoByIdFlow(id: String): Flow<VideoEntity?> = videoDao.getVideoByIdFlow(id)
@@ -21,18 +18,31 @@ class VideoRepository @Inject constructor(
     fun getFavoriteVideos(): Flow<List<VideoEntity>> = videoDao.getFavoriteVideos()
 
     fun getLastPlayedVideo(): Flow<VideoEntity?> = videoDao.getLastPlayedVideo()
-    
-    suspend fun insertVideos(videos: List<VideoEntity>) = videoDao.insertVideos(videos)
-    
-    suspend fun updateVideo(video: VideoEntity) = videoDao.updateVideo(video)
-    
+
+    fun getVideoFlagsBySource(sourceId: String): Flow<List<VideoFlags>> = videoDao.getVideoFlagsBySource(sourceId)
+
+    suspend fun searchInSource(sourceId: String, query: String): List<VideoEntity> {
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return videoDao.searchInSource(sourceId, escaped)
+    }
+
+    /** Inserts new rows / refreshes metadata of known ones, preserving user data. Returns # added. */
+    suspend fun upsertScanned(videos: List<VideoEntity>): Int = videoDao.upsertScanned(videos)
+
+    suspend fun deleteStale(sourceId: String, scanStartedAt: Long): Int = videoDao.deleteStale(sourceId, scanStartedAt)
+
     suspend fun setFavorite(id: String, isFavorite: Boolean) = videoDao.setFavorite(id, isFavorite)
-    
+
     suspend fun setExcluded(id: String, isExcluded: Boolean) = videoDao.setExcluded(id, isExcluded)
-    
+
     suspend fun recordPlay(id: String) = videoDao.recordPlay(id, System.currentTimeMillis())
-    
-    suspend fun getRandomEligibleVideo(): VideoEntity? = videoDao.getRandomEligibleVideo()
+
+    suspend fun updatePlaybackPosition(id: String, positionMs: Long, durationMs: Long?) =
+        videoDao.updatePlaybackPosition(id, positionMs, durationMs)
+
+    suspend fun setDurationIfMissing(id: String, durationMs: Long) = videoDao.setDurationIfMissing(id, durationMs)
 
     fun getVideoCount(): Flow<Int> = videoDao.getVideoCount()
+
+    fun getSourceSummary(sourceId: String) = videoDao.getSourceSummary(sourceId)
 }

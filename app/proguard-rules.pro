@@ -22,3 +22,23 @@
 
 # Ignore missing errorprone annotations from Tink / Guava
 -dontwarn com.google.errorprone.annotations.**
+
+# Bouncy Castle Security Provider (required for SMB NTLM MD4/MD5 authentication via JCA reflection)
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+
+# JCIFS-NG (SMB Client)
+-keep class jcifs.** { *; }
+-dontwarn jcifs.**
+
+# SMBJ (SMB Client & transitive mbassy dependencies)
+-keep class com.hierynomus.** { *; }
+-dontwarn com.hierynomus.**
+-dontwarn net.engio.mbassy.**
+-dontwarn javax.el.**
+
+# NanoHTTPD (Local SMB Streaming Proxy)
+
+
+# jcifs-ng logs via slf4j-api; no binding is bundled (falls back to no-op).
+-dontwarn org.slf4j.impl.**

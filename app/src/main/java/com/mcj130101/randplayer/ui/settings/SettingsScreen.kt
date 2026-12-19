@@ -1,8 +1,42 @@
 package com.mcj130101.randplayer.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.mcj130101.randplayer.BuildConfig
+import com.mcj130101.randplayer.R
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +56,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Help
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
@@ -41,8 +74,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -62,20 +93,51 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mcj130101.randplayer.domain.model.AppTheme
 import com.mcj130101.randplayer.domain.model.PlayerSelectionMode
 import com.mcj130101.randplayer.domain.model.RandomMode
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenStats: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val players by viewModel.installedPlayers.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
+    var showPlayerPicker by remember { mutableStateOf(false) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let(viewModel::exportBackup)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importBackup)
+    }
+
+    LaunchedEffect(message) {
+        val m = message ?: return@LaunchedEffect
+        snackbar.showSnackbar(
+            when (m) {
+                is SettingsMessage.BackupDone -> context.getString(R.string.backup_done, m.videos)
+                is SettingsMessage.RestoreDone -> context.getString(R.string.restore_done, m.sources, m.videos, m.history)
+                is SettingsMessage.Failed -> context.getString(R.string.backup_failed, m.reason)
+            }
+        )
+        viewModel.clearMessage()
+    }
+
+    // Simple search: show only rows whose title contains the query.
+    val q = searchQuery.trim()
+    fun visible(vararg titles: String) = q.isEmpty() || titles.any { it.contains(q, ignoreCase = true) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column(
                 modifier = Modifier
@@ -88,17 +150,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onBackground)
                     }
-
                     IconButton(
                         onClick = {
                             isSearchActive = !isSearchActive
@@ -106,38 +160,29 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "Search settings",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
+                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.settings_search), tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
-
                 Spacer(modifier = Modifier.height(12.dp))
-
                 Text(
-                    text = "Settings",
+                    text = stringResource(R.string.settings),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                 )
-
                 if (isSearchActive) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search settings...") },
+                        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     )
                 }
             }
@@ -151,178 +196,207 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Section 1: General & Appearance
-            SettingsSectionHeader(title = "General")
-
-            SettingsGroupCard {
-                val isDarkMode = when (settings.theme) {
-                    AppTheme.DARK -> true
-                    AppTheme.LIGHT -> false
-                    AppTheme.SYSTEM -> isSystemInDarkTheme()
-                }
-
-                SettingRowToggle(
-                    icon = Icons.Outlined.Palette,
-                    title = "Switch themes",
-                    description = "Toggle between Dark and Light mode",
-                    checked = isDarkMode,
-                    onCheckedChange = { checked ->
-                        viewModel.setTheme(if (checked) AppTheme.DARK else AppTheme.LIGHT)
-                    }
-                )
-            }
-
-            // Section 2: Randomization
-            SettingsSectionHeader(title = "Randomization")
-
-            SettingsGroupCard {
-                var randomMenuExpanded by remember { mutableStateOf(false) }
-
-                SettingRowSelector(
-                    icon = Icons.Outlined.Shuffle,
-                    title = "Randomization mode",
-                    valueText = when (settings.randomMode) {
-                        RandomMode.UNIFORM -> "Uniform"
-                        RandomMode.WEIGHTED -> "Weighted"
-                        RandomMode.SMART_SHUFFLE -> "Smart Shuffle"
-                        RandomMode.RANDOM_FOLDER -> "Random Folder"
-                    },
-                    onClick = { randomMenuExpanded = true },
-                    dropdownMenu = {
-                        DropdownMenu(
-                            expanded = randomMenuExpanded,
-                            onDismissRequest = { randomMenuExpanded = false }
-                        ) {
-                            RandomMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                    onClick = {
-                                        viewModel.setRandomMode(mode)
-                                        randomMenuExpanded = false
-                                    }
-                                )
+            // ---------------- Appearance ----------------
+            val tTheme = stringResource(R.string.setting_theme)
+            val tAmoled = stringResource(R.string.setting_amoled)
+            val tDynamic = stringResource(R.string.setting_dynamic_color)
+            val tAccent = stringResource(R.string.setting_accent)
+            if (visible(tTheme, tAmoled, tDynamic, tAccent)) {
+                SettingsSectionHeader(title = stringResource(R.string.section_appearance))
+                SettingsGroupCard {
+                    var themeMenu by remember { mutableStateOf(false) }
+                    SettingRowSelector(
+                        icon = Icons.Outlined.Palette,
+                        title = tTheme,
+                        valueText = stringResource(themeLabel(settings.theme)),
+                        onClick = { themeMenu = true },
+                        dropdownMenu = {
+                            DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                                AppTheme.entries.forEach { t ->
+                                    DropdownMenuItem(text = { Text(stringResource(themeLabel(t))) }, onClick = { viewModel.setTheme(t); themeMenu = false })
+                                }
                             }
                         }
-                    }
-                )
-
-                if (settings.randomMode == RandomMode.SMART_SHUFFLE) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                    SettingSliderRow(
-                        title = "History limit",
-                        value = settings.smartShuffleHistoryLimit.toFloat(),
-                        onValueChange = { viewModel.setSmartShuffleLimit(it.roundToInt()) },
-                        valueRange = 10f..200f,
-                        steps = 19,
-                        displayValue = "${settings.smartShuffleHistoryLimit} videos"
                     )
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.DarkMode, tAmoled, stringResource(R.string.setting_amoled_desc), settings.amoledBlack, viewModel::setAmoled)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Divider()
+                        SettingRowToggle(Icons.Outlined.ColorLens, tDynamic, stringResource(R.string.setting_dynamic_color_desc), settings.dynamicColor, viewModel::setDynamicColor)
+                    }
+                    Divider()
+                    AccentPicker(tAccent, settings.accentColorHex, viewModel::setAccentColor)
                 }
             }
 
-            // Section 3: Playback & Automation
-            SettingsSectionHeader(title = "Playback & Automation")
+            // ---------------- Randomization ----------------
+            val tMode = stringResource(R.string.setting_random_mode)
+            val tFav = stringResource(R.string.setting_dice_favorites)
+            val tUnw = stringResource(R.string.setting_dice_unwatched)
+            val tSrc = stringResource(R.string.setting_dice_sources)
+            val tShake = stringResource(R.string.setting_play_on_shake)
+            if (visible(tMode, tFav, tUnw, tSrc, tShake)) {
+                SettingsSectionHeader(title = stringResource(R.string.section_randomization))
+                SettingsGroupCard {
+                    var randomMenuExpanded by remember { mutableStateOf(false) }
+                    SettingRowSelector(
+                        icon = Icons.Outlined.Shuffle,
+                        title = tMode,
+                        valueText = stringResource(randomModeLabel(settings.randomMode)),
+                        onClick = { randomMenuExpanded = true },
+                        dropdownMenu = {
+                            DropdownMenu(expanded = randomMenuExpanded, onDismissRequest = { randomMenuExpanded = false }) {
+                                RandomMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(stringResource(randomModeLabel(mode)))
+                                                Text(stringResource(randomModeDesc(mode)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        },
+                                        onClick = { viewModel.setRandomMode(mode); randomMenuExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    )
+                    if (settings.randomMode == RandomMode.SMART_SHUFFLE) {
+                        Divider()
+                        SettingChipsRow(
+                            title = stringResource(R.string.setting_history_limit),
+                            options = listOf(10, 25, 50, 100, 200),
+                            selected = settings.smartShuffleHistoryLimit,
+                            label = { "$it" },
+                            onSelect = viewModel::setSmartShuffleLimit
+                        )
+                    }
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.FavoriteBorder, tFav, stringResource(R.string.setting_dice_favorites_desc), settings.diceFavoritesOnly, viewModel::setDiceFavoritesOnly)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.NewReleases, tUnw, stringResource(R.string.setting_dice_unwatched_desc), settings.diceUnwatchedOnly, viewModel::setDiceUnwatchedOnly)
+                    Divider()
+                    SettingActionRow(
+                        icon = Icons.Outlined.FolderOpen,
+                        title = tSrc,
+                        subtitle = if (settings.diceSourceIds.isEmpty()) stringResource(R.string.all_sources)
+                        else sources.filter { it.id in settings.diceSourceIds }.joinToString { it.name },
+                        onClick = { showSourcePicker = true }
+                    )
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.Vibration, tShake, stringResource(R.string.setting_play_on_shake_desc), settings.playOnShakeEnabled, viewModel::setPlayOnShake)
+                }
+            }
 
-            SettingsGroupCard {
-                SettingRowToggle(
-                    icon = Icons.Outlined.Vibration,
-                    title = "Play on shake",
-                    description = "Shake device to play a random video",
-                    checked = settings.playOnShakeEnabled,
-                    onCheckedChange = { viewModel.setPlayOnShake(it) }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                var playerMenuExpanded by remember { mutableStateOf(false) }
-
-                SettingRowSelector(
-                    icon = Icons.Outlined.PlayCircle,
-                    title = "Video player app",
-                    valueText = when (settings.playerSelectionMode) {
-                        PlayerSelectionMode.ASK_EVERY_TIME -> "Ask Every Time"
-                        PlayerSelectionMode.SYSTEM_DEFAULT -> "System Default"
-                        PlayerSelectionMode.SPECIFIC_APP -> "Specific App"
-                    },
-                    onClick = { playerMenuExpanded = true },
-                    dropdownMenu = {
-                        DropdownMenu(
-                            expanded = playerMenuExpanded,
-                            onDismissRequest = { playerMenuExpanded = false }
-                        ) {
-                            PlayerSelectionMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = {
-                                        val label = when (mode) {
-                                            PlayerSelectionMode.ASK_EVERY_TIME -> "Ask Every Time"
-                                            PlayerSelectionMode.SYSTEM_DEFAULT -> "System Default"
-                                            PlayerSelectionMode.SPECIFIC_APP -> "Specific App"
+            // ---------------- Playback ----------------
+            val tPlayer = stringResource(R.string.setting_player)
+            val tSecure = stringResource(R.string.setting_secure_streaming)
+            val tResume = stringResource(R.string.setting_resume)
+            val tAuto = stringResource(R.string.setting_autoplay_next)
+            val tBg = stringResource(R.string.player_background_play)
+            val tHw = stringResource(R.string.player_hw_decoding)
+            val tSeek = stringResource(R.string.setting_seek_step)
+            if (visible(tPlayer, tSecure, tResume, tAuto, tBg, tHw, tSeek)) {
+                SettingsSectionHeader(title = stringResource(R.string.section_playback))
+                SettingsGroupCard {
+                    var playerMenuExpanded by remember { mutableStateOf(false) }
+                    val specificLabel = viewModel.preferredPlayerLabel(settings.preferredPlayerPackage)
+                    SettingRowSelector(
+                        icon = Icons.Outlined.PlayCircle,
+                        title = tPlayer,
+                        valueText = when (settings.playerSelectionMode) {
+                            PlayerSelectionMode.SPECIFIC_APP -> specificLabel ?: stringResource(R.string.player_mode_specific)
+                            else -> stringResource(playerModeLabel(settings.playerSelectionMode))
+                        },
+                        onClick = { playerMenuExpanded = true },
+                        dropdownMenu = {
+                            DropdownMenu(expanded = playerMenuExpanded, onDismissRequest = { playerMenuExpanded = false }) {
+                                PlayerSelectionMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(playerModeLabel(mode)) + if (mode == PlayerSelectionMode.SPECIFIC_APP) "…" else "") },
+                                        onClick = {
+                                            playerMenuExpanded = false
+                                            if (mode == PlayerSelectionMode.SPECIFIC_APP) {
+                                                // Must pick an app: the old menu set the mode without one, so nothing changed.
+                                                viewModel.loadInstalledPlayers()
+                                                showPlayerPicker = true
+                                            } else {
+                                                viewModel.setPlayerSelectionMode(mode)
+                                            }
                                         }
-                                        Text(label)
-                                    },
-                                    onClick = {
-                                        viewModel.setPlayerSelectionMode(mode)
-                                        playerMenuExpanded = false
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
-                    }
-                )
-            }
-
-            // Section 4: Synchronization
-            SettingsSectionHeader(title = "Synchronization")
-
-            SettingsGroupCard {
-                SettingRowToggle(
-                    icon = Icons.Outlined.Sync,
-                    title = "Auto sync sources",
-                    description = "Periodically sync SMB & local sources",
-                    checked = settings.autoSyncEnabled,
-                    onCheckedChange = { viewModel.setAutoSync(it) }
-                )
-
-                if (settings.autoSyncEnabled) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    SettingSliderRow(
-                        title = "Sync interval",
-                        value = settings.syncIntervalHours.toFloat(),
-                        onValueChange = { viewModel.setSyncInterval(it.roundToInt()) },
-                        valueRange = 1f..24f,
-                        steps = 23,
-                        displayValue = "${settings.syncIntervalHours}h"
                     )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    SettingRowToggle(
-                        icon = Icons.Outlined.Sync,
-                        title = "WiFi only",
-                        description = "Sync only over WiFi networks",
-                        checked = settings.syncWifiOnly,
-                        onCheckedChange = { viewModel.setSyncWifiOnly(it) }
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.Lock, tSecure, stringResource(R.string.setting_secure_streaming_desc), settings.secureStreaming, viewModel::setSecureStreaming)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.History, tResume, stringResource(R.string.setting_resume_desc), settings.resumePlayback, viewModel::setResumePlayback)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.SkipNext, tAuto, stringResource(R.string.setting_autoplay_next_desc), settings.autoPlayNextRandom, viewModel::setAutoPlayNext)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.Headphones, tBg, stringResource(R.string.setting_background_desc), settings.backgroundPlayback, viewModel::setBackgroundPlayback)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.Memory, tHw, stringResource(R.string.setting_hw_desc), settings.hardwareDecoding, viewModel::setHardwareDecoding)
+                    Divider()
+                    SettingChipsRow(
+                        title = tSeek,
+                        options = listOf(5, 10, 15, 30),
+                        selected = settings.seekStepSeconds,
+                        label = { "${it}s" },
+                        onSelect = viewModel::setSeekStep
                     )
                 }
             }
 
-            // Section 5: Legal & App Info
-            SettingsSectionHeader(title = "Legal & Info")
+            // ---------------- Sync ----------------
+            val tAutoSync = stringResource(R.string.setting_auto_sync)
+            if (visible(tAutoSync, stringResource(R.string.setting_sync_interval), stringResource(R.string.setting_wifi_only))) {
+                SettingsSectionHeader(title = stringResource(R.string.section_sync))
+                SettingsGroupCard {
+                    SettingRowToggle(Icons.Outlined.Sync, tAutoSync, stringResource(R.string.setting_auto_sync_desc), settings.autoSyncEnabled, viewModel::setAutoSync)
+                    if (settings.autoSyncEnabled) {
+                        Divider()
+                        SettingChipsRow(
+                            title = stringResource(R.string.setting_sync_interval),
+                            options = listOf(1, 3, 6, 12, 24),
+                            selected = settings.syncIntervalHours,
+                            label = { "${it}h" },
+                            onSelect = viewModel::setSyncInterval
+                        )
+                        Divider()
+                        SettingRowToggle(Icons.Outlined.Wifi, stringResource(R.string.setting_wifi_only), stringResource(R.string.setting_wifi_only_desc), settings.syncWifiOnly, viewModel::setSyncWifiOnly)
+                        Divider()
+                        SettingRowToggle(Icons.Outlined.BatteryChargingFull, stringResource(R.string.setting_charging_only), stringResource(R.string.setting_charging_only_desc), settings.syncWhileCharging, viewModel::setSyncWhileCharging)
+                    }
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.Update, stringResource(R.string.setting_sync_before_play), stringResource(R.string.setting_sync_before_play_desc), settings.syncBeforePlayback, viewModel::setSyncBeforePlayback)
+                }
+            }
 
+            // ---------------- Data ----------------
+            if (visible(stringResource(R.string.setting_backup), stringResource(R.string.setting_restore), stringResource(R.string.stats_title))) {
+                SettingsSectionHeader(title = stringResource(R.string.section_data))
+                SettingsGroupCard {
+                    SettingActionRow(Icons.Outlined.BarChart, stringResource(R.string.stats_title), stringResource(R.string.stats_desc), onOpenStats)
+                    Divider()
+                    SettingActionRow(Icons.Outlined.Upload, stringResource(R.string.setting_backup), stringResource(R.string.setting_backup_desc)) {
+                        exportLauncher.launch("randplayer-backup.json")
+                    }
+                    Divider()
+                    SettingActionRow(Icons.Outlined.Download, stringResource(R.string.setting_restore), stringResource(R.string.setting_restore_desc)) {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                }
+            }
+
+            // ---------------- About ----------------
+            SettingsSectionHeader(title = stringResource(R.string.section_about))
             SettingsGroupCard {
                 SettingActionRow(
                     icon = Icons.Outlined.Info,
-                    title = "About RandPlayer",
-                    subtitle = "Version 1.6 â€¢ Random Video Player",
-                    onClick = { }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                SettingActionRow(
-                    icon = Icons.AutoMirrored.Outlined.Help,
-                    title = "Data Privacy Terms",
-                    subtitle = "Read our privacy guidelines",
+                    title = stringResource(R.string.about_app),
+                    subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                     onClick = { }
                 )
             }
@@ -330,6 +404,138 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
+
+    if (showPlayerPicker) {
+        AlertDialog(
+            onDismissRequest = { showPlayerPicker = false },
+            title = { Text(stringResource(R.string.choose_player_app)) },
+            text = {
+                if (players.isEmpty()) {
+                    Text(stringResource(R.string.no_player_apps))
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        players.forEach { app ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.choosePlayerApp(app.packageName)
+                                        showPlayerPicker = false
+                                    }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(app.label, modifier = Modifier.weight(1f))
+                                if (settings.playerSelectionMode == PlayerSelectionMode.SPECIFIC_APP &&
+                                    settings.preferredPlayerPackage == app.packageName
+                                ) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPlayerPicker = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (showSourcePicker) {
+        var selected by remember { mutableStateOf(settings.diceSourceIds) }
+        AlertDialog(
+            onDismissRequest = { showSourcePicker = false },
+            title = { Text(stringResource(R.string.setting_dice_sources)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.setting_dice_sources_hint), style = MaterialTheme.typography.bodySmall)
+                    sources.forEach { src ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                selected = if (src.id in selected) selected - src.id else selected + src.id
+                            }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = src.id in selected, onCheckedChange = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(src.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.setDiceSourceIds(selected); showSourcePicker = false }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.setDiceSourceIds(emptySet()); showSourcePicker = false }) { Text(stringResource(R.string.all_sources)) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+private val ACCENTS = listOf("#3B82F6", "#8B5CF6", "#EC4899", "#EF4444", "#F97316", "#EAB308", "#22C55E", "#14B8A6", "#64748B")
+
+@Composable
+private fun AccentPicker(title: String, current: String, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ACCENTS.forEach { hex ->
+                val color = Color(android.graphics.Color.parseColor(hex))
+                val isSelected = hex.equals(current, ignoreCase = true)
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(if (isSelected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                        .clickable { onPick(hex) }
+                        .semantics { contentDescription = hex }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> SettingChipsRow(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { opt ->
+                FilterChip(selected = opt == selected, onClick = { onSelect(opt) }, label = { Text(label(opt)) })
+            }
+        }
+    }
+}
+
+private fun themeLabel(t: AppTheme) = when (t) {
+    AppTheme.SYSTEM -> R.string.theme_system
+    AppTheme.LIGHT -> R.string.theme_light
+    AppTheme.DARK -> R.string.theme_dark
+}
+
+private fun randomModeLabel(m: RandomMode) = when (m) {
+    RandomMode.UNIFORM -> R.string.mode_uniform
+    RandomMode.WEIGHTED -> R.string.mode_weighted
+    RandomMode.SMART_SHUFFLE -> R.string.mode_smart
+    RandomMode.RANDOM_FOLDER -> R.string.mode_folder
+}
+
+private fun randomModeDesc(m: RandomMode) = when (m) {
+    RandomMode.UNIFORM -> R.string.mode_uniform_desc
+    RandomMode.WEIGHTED -> R.string.mode_weighted_desc
+    RandomMode.SMART_SHUFFLE -> R.string.mode_smart_desc
+    RandomMode.RANDOM_FOLDER -> R.string.mode_folder_desc
+}
+
+private fun playerModeLabel(m: PlayerSelectionMode) = when (m) {
+    PlayerSelectionMode.BUILT_IN -> R.string.player_mode_builtin
+    PlayerSelectionMode.SYSTEM_DEFAULT -> R.string.player_mode_default
+    PlayerSelectionMode.ASK_EVERY_TIME -> R.string.player_mode_ask
+    PlayerSelectionMode.SPECIFIC_APP -> R.string.player_mode_specific
 }
 
 @Composable
@@ -510,51 +716,6 @@ private fun SettingActionRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-@Composable
-private fun SettingSliderRow(
-    title: String,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    displayValue: String
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = displayValue,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
         )
     }
 }

@@ -44,13 +44,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import com.mcj130101.randplayer.ui.components.DiceButton
 import com.mcj130101.randplayer.ui.components.ShakeDetector
+import com.mcj130101.randplayer.ui.components.VideoThumbnail
+import com.mcj130101.randplayer.ui.components.playErrorMessage
+import com.mcj130101.randplayer.ui.components.resumeProgress
 import com.mcj130101.randplayer.ui.settings.SettingsViewModel
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     settingsViewModel: SettingsViewModel,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onOpenStats: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settingState by settingsViewModel.settings.collectAsStateWithLifecycle()
@@ -58,7 +62,7 @@ fun HomeScreen(
     val context = LocalContext.current
     LaunchedEffect(uiState.error) {
         uiState.error?.let { err ->
-            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.playErrorMessage(err), Toast.LENGTH_LONG).show()
             viewModel.clearError()
         }
     }
@@ -119,13 +123,13 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             StatCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = onOpenStats),
                 label = "Videos",
                 value = uiState.videoCount.toString(),
                 icon = Icons.Default.Movie,
             )
             StatCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = onOpenStats),
                 label = "Sources",
                 value = uiState.sourceCount.toString(),
                 icon = Icons.Default.Source,
@@ -158,20 +162,11 @@ fun LastPlayedCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
+            VideoThumbnail(
+                videoId = video.id,
+                modifier = Modifier.size(width = 96.dp, height = 56.dp),
+                progress = video.resumeProgress()
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(

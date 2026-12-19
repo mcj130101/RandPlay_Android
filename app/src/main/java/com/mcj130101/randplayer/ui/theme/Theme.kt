@@ -1,6 +1,7 @@
 package com.mcj130101.randplayer.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -8,12 +9,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -79,37 +85,59 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = BrandDanger
 )
 
+/** Softer dark variant for users who don't want pure black. */
+private val SoftDarkColorScheme = DarkColorScheme.copy(
+    background = Color(0xFF121212),
+    surface = Color(0xFF181818),
+    surfaceContainerLow = Color(0xFF161616),
+    surfaceContainer = Color(0xFF1C1C1C),
+    surfaceContainerHigh = Color(0xFF232323),
+    surfaceContainerHighest = Color(0xFF2C2C2C)
+)
+
 @Composable
 fun RandPlayerTheme(
-    accentColorHex: String = "#000000",
+    accentColorHex: String = "#3B82F6",
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    amoledBlack: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) {
+                val dyn = dynamicDarkColorScheme(context)
+                if (amoledBlack) dyn.copy(background = Color.Black, surface = Color(0xFF0A0A0A)) else dyn
+            } else dynamicLightColorScheme(context)
+        }
+        darkTheme -> if (amoledBlack) DarkColorScheme else SoftDarkColorScheme
+        else -> LightColorScheme
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            val bgArgb = if (darkTheme) {
-                android.graphics.Color.BLACK
-            } else {
-                android.graphics.Color.parseColor("#FAFAFA")
-            }
-            window.statusBarColor = bgArgb
-            window.navigationBarColor = bgArgb
+            // Edge-to-edge: bars are transparent; only the icon contrast needs setting.
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 
+    val accent = remember(accentColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(accentColorHex)) }.getOrDefault(Color(0xFF3B82F6))
+    }
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography
     ) {
-        CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onBackground,
+            LocalAccentColor provides accent
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -120,3 +148,6 @@ fun RandPlayerTheme(
         }
     }
 }
+
+/** User-chosen accent (widget, player seek bar, highlights). */
+val LocalAccentColor = staticCompositionLocalOf { Color(0xFF3B82F6) }

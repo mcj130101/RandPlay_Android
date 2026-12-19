@@ -18,6 +18,9 @@ interface VideoSourceDao {
     @Query("SELECT * FROM video_sources WHERE enabled = 1")
     fun getEnabledSources(): Flow<List<VideoSourceEntity>>
     
+    @Query("SELECT * FROM video_sources ORDER BY name COLLATE NOCASE")
+    suspend fun getAllSourcesList(): List<VideoSourceEntity>
+
     @Query("SELECT * FROM video_sources WHERE enabled = 1")
     suspend fun getEnabledSourcesList(): List<VideoSourceEntity>
 

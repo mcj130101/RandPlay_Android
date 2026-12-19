@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="roll_dice"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_roll_short"
+        android:shortcutLongLabel="@string/shortcut_roll_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mcj130101.randplayer"
+            android:targetClass="com.mcj130101.randplayer.shortcuts.RollActivity" />
+    </shortcut>
+</shortcuts>

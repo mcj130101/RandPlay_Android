@@ -1,19 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. Credentials are encrypted with a device-bound Keystore key and are excluded:
+     after a restore they could not be decrypted. Use Settings > Backup to move data instead. -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="credentials_v2.xml" />
+        <exclude domain="sharedpref" path="secure_credentials.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="credentials_v2.xml" />
+        <exclude domain="sharedpref" path="secure_credentials.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

@@ -12,7 +12,7 @@ import com.mcj130101.randplayer.data.scanner.SmbBrowser
 import com.mcj130101.randplayer.data.scanner.SmbDiscoveryManager
 import com.mcj130101.randplayer.data.scanner.SmbFileItem
 import com.mcj130101.randplayer.sync.SyncCoordinator
-import com.hierynomus.smbj.auth.AuthenticationContext
+import com.mcj130101.randplayer.data.smb.SmbAuth
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,7 @@ sealed class SmbAddState {
     data class PickingShare(
         val server: String,
         val shares: List<String>,
-        val auth: AuthenticationContext?,
+        val auth: SmbAuth?,
         val customName: String? = null
     ) : SmbAddState()
     data class PickingFolder(
@@ -36,7 +36,7 @@ sealed class SmbAddState {
         val share: String,
         val currentPath: String,
         val folders: List<SmbFileItem>,
-        val auth: AuthenticationContext?,
+        val auth: SmbAuth?,
         val customName: String? = null
     ) : SmbAddState()
     data class Error(val message: String, val server: String? = null) : SmbAddState()
@@ -190,13 +190,13 @@ class SourceEditorViewModel @Inject constructor(
             val auth = when {
                 user == "Guest" && pass.isNullOrEmpty() -> {
                     // Specific Guest auth often works better than pure anonymous for some servers
-                    AuthenticationContext("Guest", "".toCharArray(), domain ?: "")
+                    SmbAuth("Guest", "".toCharArray(), domain ?: "")
                 }
                 !user.isNullOrEmpty() && pass != null -> {
-                    AuthenticationContext(user, pass.toCharArray(), domain ?: "")
+                    SmbAuth(user, pass.toCharArray(), domain ?: "")
                 }
                 else -> {
-                    AuthenticationContext.anonymous()
+                    SmbAuth.anonymous()
                 }
             }
 
@@ -222,20 +222,20 @@ class SourceEditorViewModel @Inject constructor(
         }
     }
 
-    fun addSmbSourceManual(name: String, server: String, shareAndPath: String, auth: AuthenticationContext?) {
+    fun addSmbSourceManual(name: String, server: String, shareAndPath: String, auth: SmbAuth?) {
         addSmbSource(name, server, shareAndPath, auth, true)
     }
 
-    fun onShareSelected(server: String, share: String, auth: AuthenticationContext?, customName: String? = null) {
+    fun onShareSelected(server: String, share: String, auth: SmbAuth?, customName: String? = null) {
         viewModelScope.launch {
             _smbAddState.value = SmbAddState.PickingFolder(server, share, "", emptyList(), auth, customName)
             browseFolders(server, share, "", auth, customName)
         }
     }
 
-    fun browseFolders(server: String, share: String, path: String, auth: AuthenticationContext?, customName: String? = null) {
+    fun browseFolders(server: String, share: String, path: String, auth: SmbAuth?, customName: String? = null) {
         viewModelScope.launch {
-            val actualAuth = auth ?: AuthenticationContext.anonymous()
+            val actualAuth = auth ?: SmbAuth.anonymous()
             smbBrowser.listFolders(server, share, path, actualAuth).fold(
                 onSuccess = { folders ->
                     _smbAddState.value = SmbAddState.PickingFolder(server, share, path, folders, auth, customName)
@@ -286,7 +286,7 @@ class SourceEditorViewModel @Inject constructor(
         name: String,
         server: String,
         share: String,
-        auth: AuthenticationContext?,
+        auth: SmbAuth?,
         recursive: Boolean
     ) {
         viewModelScope.launch {
