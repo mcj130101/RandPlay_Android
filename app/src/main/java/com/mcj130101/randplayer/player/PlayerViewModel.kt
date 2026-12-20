@@ -3,6 +3,7 @@ package com.mcj130101.randplayer.player
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -53,7 +54,8 @@ class PlayerViewModel @Inject constructor(
     private val sourceRepository: SourceRepository,
     private val settingsRepository: SettingsRepository,
     private val subtitleFinder: SubtitleFinder,
-    private val seekPreviewFactory: SeekPreview.Factory
+    private val seekPreviewFactory: SeekPreview.Factory,
+    private val orientationStore: OrientationStore
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
@@ -64,7 +66,11 @@ class PlayerViewModel @Inject constructor(
 
     val player: Player get() = playerHolder.get()
 
-    private val previous = ArrayDeque<String>()
+    private val previous get() = playerHolder.previousIds
+
+    /** Random picks lined up to play next (library videos only). */
+    val upNext: StateFlow<List<VideoEntity>> = playerHolder.upNext
+    private var refillJob: Job? = null
     private var loadJob: Job? = null
     private var startedVideoId: String? = null
     private var seekPreview: SeekPreview? = null
@@ -102,14 +108,17 @@ class PlayerViewModel @Inject constructor(
 
     /** Opens a video from our library. History was already recorded by whoever launched us. */
     fun openVideo(videoId: String) {
+        playerHolder.miniPlayer.value = null
         if (startedVideoId == videoId) return
         startedVideoId = videoId
         lastLoad = { startedVideoId = null; openVideo(videoId) }
+        // Already loaded (e.g. expanded from the mini player): carry on without reloading.
+        val adopt = player.currentMediaItem?.mediaId == videoId && player.playbackState != Player.STATE_IDLE
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
+            _state.update { it.copy(loading = !adopt, error = null) }
             when (val r = playbackManager.preparePlayback(videoId, recordHistory = false)) {
-                is PrepareResult.Ready -> play(r.source)
+                is PrepareResult.Ready -> play(r.source, adopt)
                 is PrepareResult.Failed -> _state.update { it.copy(loading = false, error = r.error) }
             }
         }
@@ -117,11 +126,14 @@ class PlayerViewModel @Inject constructor(
 
     /** Opens an arbitrary URI (another app sent us a video). */
     fun openUri(uri: Uri, title: String?) {
+        playerHolder.miniPlayer.value = null
         if (startedVideoId == uri.toString()) return
         startedVideoId = uri.toString()
         val name = title ?: uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
         _state.update { PlayerUiState(title = name, canRollNext = false) }
         replaceSeekPreview(seekPreviewFactory.forUri(uri))
+        val current = player.currentMediaItem?.localConfiguration?.uri
+        if (current == uri && player.playbackState != Player.STATE_IDLE) return
         player.setMediaItem(
             MediaItem.Builder().setUri(uri).setMediaMetadata(MediaMetadata.Builder().setTitle(name).build()).build()
         )
@@ -136,6 +148,17 @@ class PlayerViewModel @Inject constructor(
             saveProgressNow()
             _state.update { it.copy(loading = true, error = null) }
             val currentId = _state.value.video?.id
+            // The first queued pick, if it can be opened; otherwise a fresh random one.
+            val queued = upNext.value.firstOrNull()
+            if (queued != null) {
+                playerHolder.upNext.value = upNext.value.drop(1)
+                val r = playbackManager.preparePlayback(queued.id, recordHistory = true)
+                if (r is PrepareResult.Ready) {
+                    currentId?.let { previous.addLast(it) }
+                    play(r.source)
+                    return@launch
+                }
+            }
             when (val r = playbackManager.rollRandom(avoid = setOfNotNull(currentId))) {
                 is PrepareResult.Ready -> {
                     currentId?.let { previous.addLast(it) }
@@ -160,7 +183,94 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private suspend fun play(source: PlaybackSource) {
+    /** Plays the queued pick at [index] now. */
+    fun playQueued(index: Int) {
+        val list = upNext.value
+        if (index !in list.indices) return
+        playerHolder.upNext.value = listOf(list[index]) + list.filterIndexed { i, _ -> i != index }
+        rollNext()
+    }
+
+    /** Moves the queued pick at [index] to the front, so it plays next. */
+    fun moveQueuedToFront(index: Int) {
+        val list = upNext.value
+        if (index !in list.indices || index == 0) return
+        playerHolder.upNext.value = listOf(list[index]) + list.filterIndexed { i, _ -> i != index }
+    }
+
+    /** Replaces the queued pick at [index] with a new random one. */
+    fun rerollQueued(index: Int) {
+        val list = upNext.value
+        if (index !in list.indices) return
+        viewModelScope.launch {
+            val fresh = playbackManager.pickRandom(1, avoidForQueue()).firstOrNull() ?: return@launch
+            val now = upNext.value.toMutableList()
+            val i = now.indexOfFirst { it.id == list[index].id }
+            if (i >= 0) { now[i] = fresh; playerHolder.upNext.value = now }
+        }
+    }
+
+    /** Throws away the whole queue and picks new videos. */
+    fun rerollQueue() {
+        playerHolder.upNext.value = emptyList()
+        refillQueue()
+    }
+
+    private fun avoidForQueue(): Set<String> =
+        setOfNotNull(_state.value.video?.id) + upNext.value.map { it.id } + previous.takeLast(20)
+
+    /** Keeps [QUEUE_SIZE] random picks lined up while a library video plays. */
+    private fun refillQueue() {
+        if (!_state.value.canRollNext || refillJob?.isActive == true) return
+        val missing = QUEUE_SIZE - upNext.value.size
+        if (missing <= 0) return
+        refillJob = viewModelScope.launch {
+            val picks = playbackManager.pickRandom(missing, avoidForQueue())
+            playerHolder.upNext.value = (upNext.value + picks).distinctBy { it.id }.take(QUEUE_SIZE)
+        }
+    }
+
+    /** Keeps the current video out of random picks from now on, and moves on to the next one. */
+    fun excludeCurrent() {
+        val video = _state.value.video ?: return
+        viewModelScope.launch {
+            videoRepository.setExcluded(video.id, true)
+            playerHolder.upNext.value = upNext.value.filter { it.id != video.id }
+            if (_state.value.canRollNext) rollNext()
+        }
+    }
+
+    /**
+     * Hands the playing video over to the in-app mini player, if that is turned on and something
+     * is playing. Returns true when the player screen may close without stopping playback.
+     */
+    fun enterMiniPlayer(): Boolean {
+        if (!settings.value.playerMiniPlayer) return false
+        val p = playerHolder.current ?: return false
+        if (p.currentMediaItem == null || p.playbackState == Player.STATE_ENDED || p.playbackState == Player.STATE_IDLE) return false
+        if (_state.value.error != null || p.playerError != null) return false
+        saveProgress()
+        playerHolder.miniPlayer.value = MiniPlayerInfo(
+            videoId = _state.value.video?.id,
+            title = _state.value.title,
+            uri = if (_state.value.video == null) p.currentMediaItem?.localConfiguration?.uri?.toString() else null
+        )
+        return true
+    }
+
+    // ---- Per-video orientation ------------------------------------------------------------
+
+    fun orientationFor(videoId: String?): OrientationMode = orientationStore.get(videoId)
+
+    fun saveOrientation(mode: OrientationMode) = orientationStore.set(_state.value.video?.id, mode)
+
+    // ---- Player preferences ---------------------------------------------------------------
+
+    fun updatePlayerSetting(block: suspend SettingsRepository.() -> Unit) {
+        viewModelScope.launch { settingsRepository.block() }
+    }
+
+    private suspend fun play(source: PlaybackSource, adopt: Boolean = false) {
         val video = source.video
         val settings = settings.value
         val sourceEntity = (source as? PlaybackSource.Smb)?.source ?: sourceRepository.getSourceById(video.sourceId)
@@ -186,10 +296,14 @@ class PlayerViewModel @Inject constructor(
             .setSubtitleConfigurations(subtitles.orEmpty().map { it.toConfig() })
             .build()
 
-        val resumeAt = video.resumePositionMs.takeIf { settings.resumePlayback && it > 5_000 }
-        player.setMediaItem(item, resumeAt ?: 0L)
-        player.prepare()
-        player.playWhenReady = true
+        val resumeAt = if (adopt) null else video.resumePositionMs.takeIf { settings.resumePlayback && it > 5_000 }
+        if (!adopt) {
+            // Re-apply per video, so a subtitle picked by hand for one video doesn't stick to the next.
+            applyHideOverlays(settings.hideOverlays)
+            player.setMediaItem(item, resumeAt ?: 0L)
+            player.prepare()
+            player.playWhenReady = true
+        }
         replaceSeekPreview(seekPreviewFactory.forSource(source))
 
         startedVideoId = video.id
@@ -203,6 +317,9 @@ class PlayerViewModel @Inject constructor(
             canRollNext = true,
             externalSubtitles = subtitles.orEmpty()
         )
+        // Queued picks that are now played (or were just picked by hand) leave the queue.
+        playerHolder.upNext.value = upNext.value.filter { it.id != video.id }
+        refillQueue()
     }
 
     /** Adds subtitles found after playback started, if the same video is still playing. */
@@ -294,8 +411,52 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.updateBackgroundPlayback(enabled) }
     }
 
+    fun setHideOverlays(enabled: Boolean) {
+        applyHideOverlays(enabled)
+        viewModelScope.launch { settingsRepository.updateHideOverlays(enabled) }
+    }
+
+    /** Turns off (or back on) every track drawn over the video: subtitles, closed captions,
+     *  forced subtitles and image overlay tracks. Burned-in watermarks aren't tracks and stay. */
+    private fun applyHideOverlays(hide: Boolean) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, hide)
+            .setTrackTypeDisabled(C.TRACK_TYPE_IMAGE, hide)
+            .build()
+    }
+
+    /** Settings as stored (the [settings] StateFlow starts with defaults until loaded). */
+    suspend fun loadedSettings(): AppSettings = settingsRepository.settingsFlow.first()
+
     suspend fun initialSettings(): AppSettings = settingsRepository.settingsFlow.first().also {
         playerHolder.preferSoftwareDecoding = !it.hardwareDecoding
+        playerHolder.setDownloadWhilePlaying(it.downloadWhilePlaying)
+        playerHolder.setCacheLimitMb(it.networkCacheMb)
+    }
+
+    fun setDownloadWhilePlaying(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.updateDownloadWhilePlaying(enabled) }
+    }
+
+    /** Downloaded parts of the current network video, as file fractions, for the seek bar. */
+    suspend fun cachedRanges(): List<Pair<Float, Float>> {
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return emptyList()
+        if (!uri.scheme.equals("smb", ignoreCase = true)) return emptyList()
+        return withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { playerHolder.cachedRanges(uri.toString()) }.getOrDefault(emptyList())
+        }
+    }
+
+    fun cacheUsedBytes(): Long = playerHolder.cacheUsedBytes()
+
+    init {
+        // Cache size changes apply while playing (shrinking evicts right away).
+        viewModelScope.launch {
+            settings.collect {
+                playerHolder.setDownloadWhilePlaying(it.downloadWhilePlaying)
+                playerHolder.setCacheLimitMb(it.networkCacheMb)
+            }
+        }
     }
 
     private fun FoundSubtitle.toConfig(select: Boolean = false) =
@@ -308,5 +469,7 @@ class PlayerViewModel @Inject constructor(
     private companion object {
         /** How long playback start may wait for the subtitle lookup. */
         const val SUBTITLE_WAIT_MS = 300L
+        /** Random picks kept lined up in the "up next" queue. */
+        const val QUEUE_SIZE = 6
     }
 }

@@ -52,7 +52,33 @@ data class AppSettings(
     val closePlayerOnEnd: Boolean = false,
     val backgroundPlayback: Boolean = false,
     val hardwareDecoding: Boolean = true,
+    /** Built-in player: turn off all separate overlay tracks (subtitles, captions, image overlays). */
+    val hideOverlays: Boolean = false,
+    /** Built-in player: clock and battery level in the top bar. */
+    val playerShowClock: Boolean = true,
+    /** Built-in player: show time left instead of the total length. */
+    val playerShowRemaining: Boolean = false,
+    /** Built-in player: blurred copy of the picture fills the black bars. */
+    val playerAmbientMode: Boolean = false,
+    /** Built-in player: swipe up / down in the middle of the screen for next / previous video. */
+    val playerSwipeVideos: Boolean = true,
+    /** Built-in player: going back while a video plays keeps it in a small player in the app. */
+    val playerMiniPlayer: Boolean = true,
+    /** Built-in player: main controls near the bottom in portrait, within thumb reach. */
+    val playerOneHanded: Boolean = false,
+    /** Built-in player: buttons the user turned off (see PlayerButton). */
+    val playerHiddenButtons: Set<String> = emptySet(),
+    /** Built-in player: last brightness set with the swipe gesture (0..1); -1 = system brightness. */
+    val playerBrightness: Float = -1f,
+    /** Built-in player: last volume boost (0..1 = +0..+100 %). */
+    val playerVolumeBoost: Float = 0f,
     val seekStepSeconds: Int = 10,
+    /** Quick skip presses within this many ms are combined into one seek; 0 = seek on every press. */
+    val skipDebounceMs: Int = 350,
+    /** Disk cache for share videos, in MB; 0 = off. */
+    val networkCacheMb: Int = 512,
+    /** Keep downloading the whole network video into the cache while it plays (instant seeks). */
+    val downloadWhilePlaying: Boolean = false,
 
     // Appearance
     /** Liked / History shown as a thumbnail grid instead of a list. */

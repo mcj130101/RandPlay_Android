@@ -28,6 +28,7 @@ sealed interface SettingsMessage {
     data class BackupDone(val videos: Int) : SettingsMessage
     data class RestoreDone(val sources: Int, val videos: Int, val history: Int) : SettingsMessage
     data class Failed(val reason: String) : SettingsMessage
+    data object CacheCleared : SettingsMessage
 }
 
 @HiltViewModel
@@ -35,7 +36,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     sourceRepository: SourceRepository,
     private val playerLauncher: PlayerLauncher,
-    private val backupManager: BackupManager
+    private val backupManager: BackupManager,
+    private val playerHolder: com.mcj130101.randplayer.player.PlayerHolder
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
@@ -79,7 +81,18 @@ class SettingsViewModel @Inject constructor(
     fun setClosePlayerOnEnd(enabled: Boolean) = update { updateClosePlayerOnEnd(enabled) }
     fun setBackgroundPlayback(enabled: Boolean) = update { updateBackgroundPlayback(enabled) }
     fun setHardwareDecoding(enabled: Boolean) = update { updateHardwareDecoding(enabled) }
+    fun setHideOverlays(enabled: Boolean) = update { updateHideOverlays(enabled) }
     fun setSeekStep(seconds: Int) = update { updateSeekStep(seconds) }
+    fun setSkipDebounce(ms: Int) = update { updateSkipDebounce(ms) }
+    fun setNetworkCache(mb: Int) = update { updateNetworkCache(mb) }
+    fun setDownloadWhilePlaying(enabled: Boolean) = update { updateDownloadWhilePlaying(enabled) }
+
+    fun clearVideoCache() {
+        viewModelScope.launch {
+            playerHolder.clearCache()
+            _message.value = SettingsMessage.CacheCleared
+        }
+    }
 
     /** Picking a specific app stores the package *and* switches the mode, so it takes effect. */
     fun choosePlayerApp(packageName: String) = update {

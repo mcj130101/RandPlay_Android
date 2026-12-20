@@ -15,6 +15,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import kotlinx.coroutines.flow.first
 import java.io.FileNotFoundException
 import javax.inject.Inject
@@ -100,6 +101,19 @@ class PlaybackManager @Inject constructor(
             }
         }
         return lastFailure ?: PrepareResult.Failed(PlayError.NO_VIDEOS)
+    }
+
+    /** Picks up to [count] random library videos (no duplicates, none of [avoid]) without preparing them. */
+    suspend fun pickRandom(count: Int, avoid: Set<String> = emptySet()): List<VideoEntity> {
+        val settings = settingsRepository.settingsFlow.first()
+        val taken = avoid.toMutableSet()
+        val out = ArrayList<VideoEntity>(count)
+        repeat(count) {
+            val v = picker.pick(settings, taken) ?: return out
+            taken += v.id
+            out += v
+        }
+        return out
     }
 
     /** Prepares and asks the UI to play. Errors are emitted on [errors]. */

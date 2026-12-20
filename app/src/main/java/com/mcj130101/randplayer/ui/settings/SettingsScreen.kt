@@ -7,6 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.LayersClear
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.ColorLens
@@ -42,7 +45,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,6 +118,7 @@ fun SettingsScreen(
     var isSearchActive by remember { mutableStateOf(false) }
     var showPlayerPicker by remember { mutableStateOf(false) }
     var showSourcePicker by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -127,6 +135,7 @@ fun SettingsScreen(
                 is SettingsMessage.BackupDone -> context.getString(R.string.backup_done, m.videos)
                 is SettingsMessage.RestoreDone -> context.getString(R.string.restore_done, m.sources, m.videos, m.history)
                 is SettingsMessage.Failed -> context.getString(R.string.backup_failed, m.reason)
+                SettingsMessage.CacheCleared -> context.getString(R.string.setting_cache_cleared)
             }
         )
         viewModel.clearMessage()
@@ -296,8 +305,13 @@ fun SettingsScreen(
             val tClose = stringResource(R.string.setting_close_on_end)
             val tBg = stringResource(R.string.player_background_play)
             val tHw = stringResource(R.string.player_hw_decoding)
+            val tOverlays = stringResource(R.string.setting_hide_overlays)
             val tSeek = stringResource(R.string.setting_seek_step)
-            if (visible(tPlayer, tSecure, tResume, tAuto, tClose, tBg, tHw, tSeek)) {
+            val offLabel = stringResource(R.string.off)
+            val tCombine = stringResource(R.string.setting_skip_combine)
+            val tCache = stringResource(R.string.setting_network_cache)
+            val tDownload = stringResource(R.string.setting_download_while_playing)
+            if (visible(tPlayer, tSecure, tResume, tAuto, tClose, tBg, tHw, tOverlays, tSeek, tCombine, tCache, tDownload)) {
                 SettingsSectionHeader(title = stringResource(R.string.section_playback))
                 SettingsGroupCard {
                     var playerMenuExpanded by remember { mutableStateOf(false) }
@@ -343,12 +357,45 @@ fun SettingsScreen(
                     Divider()
                     SettingRowToggle(Icons.Outlined.Memory, tHw, stringResource(R.string.setting_hw_desc), settings.hardwareDecoding, viewModel::setHardwareDecoding)
                     Divider()
+                    SettingRowToggle(Icons.Outlined.LayersClear, tOverlays, stringResource(R.string.setting_hide_overlays_desc), settings.hideOverlays, viewModel::setHideOverlays)
+                    Divider()
                     SettingChipsRow(
                         title = tSeek,
                         options = listOf(5, 10, 15, 30),
                         selected = settings.seekStepSeconds,
                         label = { "${it}s" },
                         onSelect = viewModel::setSeekStep
+                    )
+                    Divider()
+                    SettingChipsRow(
+                        title = tCombine,
+                        options = listOf(0, 250, 350, 500),
+                        selected = settings.skipDebounceMs,
+                        label = { if (it == 0) offLabel else "$it ms" },
+                        onSelect = viewModel::setSkipDebounce
+                    )
+                    Divider()
+                    SettingChipsRow(
+                        title = tCache,
+                        options = listOf(0, 256, 512, 1024),
+                        selected = settings.networkCacheMb,
+                        label = { when (it) { 0 -> offLabel; 1024 -> "1 GB"; else -> "$it MB" } },
+                        onSelect = viewModel::setNetworkCache
+                    )
+                    Divider()
+                    SettingRowToggle(
+                        Icons.Outlined.Download,
+                        stringResource(R.string.setting_download_while_playing),
+                        stringResource(R.string.setting_download_while_playing_desc),
+                        settings.downloadWhilePlaying,
+                        viewModel::setDownloadWhilePlaying
+                    )
+                    Divider()
+                    SettingActionRow(
+                        Icons.Outlined.DeleteSweep,
+                        stringResource(R.string.setting_clear_cache),
+                        stringResource(R.string.setting_clear_cache_desc),
+                        viewModel::clearVideoCache
                     )
                 }
             }
@@ -401,13 +448,15 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Info,
                     title = stringResource(R.string.about_app),
                     subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-                    onClick = { }
+                    onClick = { showAbout = true }
                 )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
+
+    if (showAbout) AboutDialog(onDismiss = { showAbout = false })
 
     if (showPlayerPicker) {
         AlertDialog(
@@ -484,7 +533,10 @@ private fun AccentPicker(title: String, current: String, onPick: (String) -> Uni
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             ACCENTS.forEach { hex ->
                 val color = Color(android.graphics.Color.parseColor(hex))
                 val isSelected = hex.equals(current, ignoreCase = true)
@@ -507,9 +559,27 @@ private fun <T> SettingChipsRow(title: String, options: List<T>, selected: T, la
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Chips share the row equally and never wrap their text: one that doesn't fit moves to
+        // the next line instead of being squeezed (narrow screens, large font sizes).
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             options.forEach { opt ->
-                FilterChip(selected = opt == selected, onClick = { onSelect(opt) }, label = { Text(label(opt)) })
+                FilterChip(
+                    selected = opt == selected,
+                    onClick = { onSelect(opt) },
+                    label = {
+                        Text(
+                            label(opt),
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -655,11 +725,17 @@ private fun SettingRowSelector(
                 modifier = Modifier.weight(1f)
             )
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = 160.dp)
             )
 
             Spacer(modifier = Modifier.width(6.dp))

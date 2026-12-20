@@ -75,11 +75,50 @@
     <string name="player_unlock">Unlock controls</string>
     <string name="player_rotate">Rotate screen</string>
     <string name="player_pip">Picture-in-picture</string>
+    <string name="player_mute">Mute</string>
+    <string name="player_unmute">Unmute</string>
+    <string name="player_muted">Muted</string>
+    <string name="player_unmuted">Sound on</string>
+    <string name="player_options">Player options</string>
+    <string name="player_subtitle_track">Subtitle track</string>
+    <string name="player_volume_boost_hint">Boost also kicks in when you swipe the volume past 100%.</string>
+    <string name="player_speed_normal">Normal speed</string>
+    <string name="player_speed_slower">Slower than normal</string>
+    <string name="player_speed_faster">Faster than normal</string>
+    <string name="player_speed_custom">Fine-tune</string>
+    <string name="player_speed_custom_hint">Steps of 0.05×. Type any speed from 0.1× to 4×.</string>
+    <string name="player_speed_decrease">Slower</string>
+    <string name="player_speed_increase">Faster</string>
+    <string name="player_speed_reset">Reset to normal speed</string>
+    <string name="player_speed_hold_hint">Tip: press and hold the video to play at 2× while you hold.</string>
+    <string name="player_sleep_left">%1$d min left</string>
+    <string name="player_end_of_video_short">End of video</string>
     <string name="player_previous">Previous</string>
     <string name="player_rewind">Rewind</string>
     <string name="player_forward">Fast forward</string>
     <string name="player_next_random">Next random</string>
     <string name="player_resumed_at">Resumed at %1$s</string>
+    <string name="player_up_next">Up next</string>
+    <string name="player_up_next_in">Up next in %1$d s</string>
+    <string name="player_up_next_empty">No other videos to line up. Check the dice filters or add a source.</string>
+    <string name="player_next_label">NEXT</string>
+    <string name="player_play_now">Play now</string>
+    <string name="player_play_next">Play next</string>
+    <string name="player_reroll">Pick another</string>
+    <string name="player_reroll_all">Re-roll all</string>
+    <string name="player_fine_scrub">Fine scrubbing</string>
+    <string name="player_tap_to_unlock">Tap to unlock</string>
+    <string name="player_customise_buttons">Customise buttons</string>
+    <string name="player_customise_buttons_desc">Choose which buttons the player shows. Play, skip and More are always there.</string>
+    <string name="player_look_and_feel">Look and feel</string>
+    <string name="player_show_clock">Clock and battery</string>
+    <string name="player_ambient_mode">Ambient background</string>
+    <string name="player_swipe_videos">Swipe up/down in the middle for next/previous</string>
+    <string name="player_mini_player">Mini player when going back</string>
+    <string name="player_one_handed">One-handed controls (portrait)</string>
+    <string name="player_video">Video</string>
+    <string name="player_show_in_folder">Show in folder</string>
+    <string name="player_dont_play_again">Don\'t pick again</string>
     <string name="player_start_over">Start over</string>
     <string name="player_switch_decoder">Switch decoder</string>
     <string name="player_error_decoder">This device can\'t decode this video or audio format with the current decoder. Try switching between hardware and software decoding.</string>
@@ -139,11 +178,20 @@
     <string name="setting_resume_desc">Built-in player continues from the last position</string>
     <string name="setting_autoplay_next">Auto-play next random</string>
     <string name="setting_autoplay_next_desc">When a video ends, roll and play another</string>
+    <string name="setting_hide_overlays">Hide overlays</string>
+    <string name="setting_hide_overlays_desc">Built-in player turns off subtitles, captions and image overlays that come as separate tracks. Watermarks drawn into the picture stay</string>
     <string name="setting_close_on_end">Close player when video ends</string>
     <string name="setting_close_on_end_desc">Built-in player closes and goes back when playback finishes (auto-play next takes priority)</string>
     <string name="setting_background_desc">Keep playing audio when you leave the player</string>
     <string name="setting_hw_desc">Faster and more efficient. Turn off if a video shows artefacts or won\'t play.</string>
     <string name="setting_seek_step">Double-tap seek</string>
+    <string name="setting_skip_combine">Combine quick skips</string>
+    <string name="setting_network_cache">Network video cache</string>
+    <string name="setting_clear_cache">Clear video cache</string>
+    <string name="setting_clear_cache_desc">Delete cached parts of network videos</string>
+    <string name="setting_cache_cleared">Video cache cleared</string>
+    <string name="setting_download_while_playing">Download whole video while playing</string>
+    <string name="setting_download_while_playing_desc">Network videos keep downloading in the background so seeking anywhere is instant. Uses free storage up to the video\'s size; playback always gets priority.</string>
 
     <string name="setting_auto_sync">Auto sync sources</string>
     <string name="setting_auto_sync_desc">Periodically rescan your sources in the background</string>
@@ -164,7 +212,29 @@
     <string name="backup_failed">Failed: %1$s</string>
 
     <string name="about_app">About RandPlayer</string>
-    <string name="about_version">Version %1$s · Random video player</string>
+    <string name="about_version">Version %1$s · Tap for details and features</string>
+    <string name="about_version_full">Version %1$s (build %2$d)</string>
+    <string name="about_tagline">Can\'t decide what to watch? Roll the dice. RandPlayer picks a random video from your phone or network shares and plays it instantly.</string>
+    <string name="about_whats_new">What\'s new in %1$s</string>
+    <string name="about_features">Features</string>
+    <string-array name="about_whats_new_items">
+        <item>Redesigned player: cleaner look, smaller controls, a slimmer seek bar and rounded icons</item>
+        <item>Much faster skipping on network shares: quick skips combine into one seek, and seeks land on the nearest keyframe</item>
+        <item>Hold a skip button to keep skipping; press and hold the video for 2× speed</item>
+        <item>Disk cache for network videos, so parts you already watched load instantly (size in Settings)</item>
+        <item>Reuses open network file handles and retries automatically through Wi-Fi drops</item>
+        <item>Performance panel in Video info, with seek times, cache hits and network use</item>
+    </string-array>
+    <string-array name="about_features_items">
+        <item>Roll the dice|Play a random video with one tap, a shake, the home-screen shortcut or the Quick Settings tile</item>
+        <item>Smart randomness|Uniform, weighted, smart shuffle (avoids recent repeats) or random folder, with favourites and unwatched filters</item>
+        <item>Local and network videos|Scans device storage and SMB network shares, and streams from them without downloading first</item>
+        <item>Built-in player|Gestures for seek, volume and brightness, pinch to zoom, subtitles, audio tracks, picture-in-picture, background play and a sleep timer</item>
+        <item>Fast streaming|Parallel read-ahead, keyframe seeking, combined skips and a configurable disk cache</item>
+        <item>Auto sync|Keeps your library up to date in the background, on Wi-Fi or while charging if you prefer</item>
+        <item>Library|Liked videos, watch history and resume where you left off, in list or grid view</item>
+        <item>Make it yours|Light, dark and AMOLED themes, accent colours, external player support and backup/restore</item>
+    </string-array>
 
     <!-- Stats -->
     <string name="stats_title">Statistics</string>

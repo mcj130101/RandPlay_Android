@@ -5,19 +5,30 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
+import com.mcj130101.randplayer.data.smb.SmbReadAhead
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mcj130101.randplayer.data.local.entity.VideoEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Owns the single ExoPlayer shared by [PlayerActivity] and [PlaybackService] (background
- * playback / media notification).
+ * playback / media notification), and the disk cache for share videos.
  */
 @OptIn(UnstableApi::class)
 @Singleton
@@ -30,7 +41,98 @@ class PlayerHolder @Inject constructor(
 
     private var player: ExoPlayer? = null
 
+    // ---- Session (outlives PlayerActivity, e.g. while the mini player shows) --------------------
+
+    /** Videos played before the current one in this session, for "previous". */
+    val previousIds = ArrayDeque<String>()
+
+    /** Random picks lined up to play next. */
+    val upNext = MutableStateFlow<List<VideoEntity>>(emptyList())
+
+    /** The video shown in the in-app mini player, or null when it is closed. */
+    val miniPlayer = MutableStateFlow<MiniPlayerInfo?>(null)
+
     val current: ExoPlayer? get() = player
+
+    // ---- Disk cache ------------------------------------------------------------------------------
+
+    @Volatile private var cacheLimitBytes = DEFAULT_CACHE_MB * MB
+    /** Extra room for the video being downloaded in full, on top of the user's cache size. */
+    @Volatile private var prefetchAllowance = 0L
+    private val evictor = AdjustableLruEvictor(cacheLimitBytes)
+    @Volatile private var cacheInstance: SimpleCache? = null
+
+    @Volatile private var prefetchEnabled = false
+    private var prefetcher: VideoPrefetcher? = null
+
+    /**
+     * Recently played parts of share videos (LRU, size from settings). Seeking back to, or
+     * re-opening, something already watched reads it from here instead of the network. Created
+     * on first use and kept for the process: only one SimpleCache may use a directory.
+     */
+    private fun cache(): SimpleCache = cacheInstance ?: synchronized(this) {
+        cacheInstance ?: SimpleCache(
+            File(context.cacheDir, "video-cache"), evictor, StandaloneDatabaseProvider(context)
+        ).also { cacheInstance = it }
+    }
+
+    /** The cache to read share videos through right now, or null to read the share directly. */
+    private fun activeCache(): Cache? =
+        if (PlaybackTuning.optimized && (cacheLimitBytes > 0 || prefetchEnabled)) cache() else null
+
+    private fun applyEvictorLimit() {
+        evictor.maxBytes = cacheLimitBytes + prefetchAllowance
+        // Shrinking: evict now (blocking, so off the main thread).
+        cacheInstance?.let { c -> Thread { evictor.trim(c) }.apply { isDaemon = true }.start() }
+    }
+
+    /** "Download whole video while playing" setting. Call on the main thread. */
+    fun setDownloadWhilePlaying(enabled: Boolean) {
+        if (prefetchEnabled == enabled) return
+        prefetchEnabled = enabled
+        prefetcher?.enabled = enabled
+    }
+
+    /**
+     * Parts of [key] (the video's URI) that are on disk, as start..end fractions of the file, for
+     * drawing on the seek bar. Blocking: call off the main thread.
+     */
+    fun cachedRanges(key: String): List<Pair<Float, Float>> {
+        val c = cacheInstance ?: return emptyList()
+        val length = ContentMetadata.getContentLength(c.getContentMetadata(key))
+        if (length <= 0) return emptyList()
+        val out = ArrayList<Pair<Float, Float>>()
+        for (span in c.getCachedSpans(key)) {
+            if (!span.isCached) continue
+            val s = span.position.toFloat() / length
+            val e = (span.position + span.length).toFloat() / length
+            val last = out.lastOrNull()
+            if (last != null && s - last.second < 0.002f) out[out.lastIndex] = last.first to maxOf(last.second, e)
+            else out += s to e
+        }
+        return out
+    }
+
+    /** Applies the cache size setting; 0 turns the cache off and frees its disk space. */
+    suspend fun setCacheLimitMb(mb: Int) {
+        val bytes = mb.coerceAtLeast(0) * MB
+        if (bytes == cacheLimitBytes) return
+        cacheLimitBytes = bytes
+        evictor.maxBytes = bytes + prefetchAllowance
+        val c = cacheInstance ?: return
+        withContext(Dispatchers.IO) { if (bytes == 0L && !prefetchEnabled) clear(c) else evictor.trim(c) }
+    }
+
+    suspend fun clearCache() = withContext(Dispatchers.IO) { cacheInstance?.let(::clear) ; Unit }
+
+    /** Disk space used by the cache, in bytes (0 if it was never opened). */
+    fun cacheUsedBytes(): Long = cacheInstance?.cacheSpace ?: 0L
+
+    private fun clear(c: SimpleCache) {
+        c.keys.toList().forEach { key -> runCatching { c.removeResource(key) } }
+    }
+
+    // ---- Player ----------------------------------------------------------------------------------
 
     fun get(): ExoPlayer = player ?: create().also { player = it }
 
@@ -43,15 +145,28 @@ class PlayerHolder @Inject constructor(
             .setMediaCodecSelector(codecSelector)
             // If the preferred decoder fails to initialise, try the next one instead of erroring.
             .setEnableDecoderFallback(true)
+            // Apply playback speed through the platform AudioTrack instead of software
+            // time-stretching: much cheaper at 1.5x-4x, leaving CPU for the video decoder.
+            .setEnableAudioTrackPlaybackParams(true)
 
-        // Network shares: start quickly (1 s buffered), but keep up to 60 s ahead to ride out Wi-Fi dips.
+        // Network shares: start (and resume after a seek) with only 0.5 s buffered, but keep up to
+        // 60 s ahead to ride out Wi-Fi dips. The 30 s back buffer makes rewinds instant: they are
+        // served from memory instead of re-reading the file.
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(20_000, 60_000, 1_000, 2_500)
+            .setBufferDurationsMs(15_000, 60_000, 500, 1_500)
+            .setBackBuffer(30_000, /* retainBackBufferFromKeyframe = */ true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
+        val mediaSources = DefaultMediaSourceFactory(
+            SmbDataSource.Factory(context, smbContextProvider, ::activeCache, PlaybackStats)
+        )
+            // Ride out Wi-Fi drops / server hiccups: retry a failed read up to 6 times (with
+            // growing delays, up to 5 s each) before showing an error.
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(NETWORK_RETRIES))
+
         return ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(SmbDataSource.Factory(context, smbContextProvider)))
+            .setMediaSourceFactory(mediaSources)
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -63,10 +178,36 @@ class PlayerHolder @Inject constructor(
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+            .also { p ->
+                p.addAnalyticsListener(PlaybackStats)
+                prefetcher = VideoPrefetcher(
+                    player = p,
+                    cache = ::cache,
+                    contextProvider = smbContextProvider,
+                    cacheDir = context.cacheDir,
+                    onAllowance = { bytes -> prefetchAllowance = bytes; applyEvictorLimit() }
+                ).also { it.enabled = prefetchEnabled }
+            }
     }
 
     fun release() {
+        miniPlayer.value = null
+        previousIds.clear()
+        upNext.value = emptyList()
+        prefetcher?.release()
+        prefetcher = null
         player?.release()
         player = null
+        // Nothing is playing any more: don't keep file handles open on the server.
+        SmbReadAhead.releaseIdleHandles()
+    }
+
+    private companion object {
+        const val MB = 1024L * 1024
+        const val DEFAULT_CACHE_MB = 512L
+        const val NETWORK_RETRIES = 6
     }
 }
+
+/** What the in-app mini player shows; [videoId] is null for a file opened from another app. */
+data class MiniPlayerInfo(val videoId: String?, val title: String, val uri: String? = null)

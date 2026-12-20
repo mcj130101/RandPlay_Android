@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -22,6 +23,8 @@ import androidx.media3.common.VideoSize
 import com.mcj130101.randplayer.R
 import com.mcj130101.randplayer.ui.theme.RandPlayerTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,6 +39,8 @@ class PlayerActivity : ComponentActivity() {
     private val inPip = mutableStateOf(false)
     private val orientationMode = mutableStateOf(OrientationMode.AUTO_VIDEO)
     private var videoAspect: Rational? = null
+    /** Closing into the in-app mini player: keep the player alive and playing. */
+    private var leavingToMini = false
 
     private val listener = object : Player.Listener {
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -75,6 +80,16 @@ class PlayerActivity : ComponentActivity() {
             handleIntent(intent)
         }
         viewModel.player.addListener(listener)
+        // Each video gets the orientation picked for it last time (or follows its shape).
+        lifecycleScope.launch {
+            viewModel.state.map { it.video?.id }.distinctUntilChanged().collect { id ->
+                orientationMode.value = viewModel.orientationFor(id)
+                applyOrientation()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = close()
+        })
         // Media session (notification, headset & lock-screen controls).
         // Plain startService: we're in the foreground, and Media3 promotes the service itself
         // once playback starts (startForegroundService would crash if nothing ever plays).
@@ -86,12 +101,29 @@ class PlayerActivity : ComponentActivity() {
                     viewModel = viewModel,
                     inPip = inPip.value,
                     orientationMode = orientationMode.value,
-                    onOrientationModeChange = { orientationMode.value = it; applyOrientation() },
+                    onOrientationModeChange = {
+                        orientationMode.value = it
+                        viewModel.saveOrientation(it)
+                        applyOrientation()
+                    },
                     onEnterPip = { enterPip() },
-                    onBack = { finish() }
+                    onBack = ::close,
+                    onShowInFolder = ::showInFolder
                 )
             }
         }
+    }
+
+    /**
+     * Volume up while the player is muted (quick-mute button) brings the sound back. The key still
+     * goes on to the system, so the volume changes and its slider shows as usual.
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+            val player = viewModel.player
+            if (player.volume == 0f) player.volume = 1f
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -126,6 +158,28 @@ class PlayerActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.hold, R.anim.player_exit)
         }
+    }
+
+    /** Back / close: hands a playing video to the in-app mini player when that is turned on. */
+    private fun close() {
+        if (viewModel.enterMiniPlayer()) {
+            leavingToMini = true
+            // Started from the widget / tile / shortcut there is no app screen to show it in.
+            if (isTaskRoot) startActivity(Intent(this, com.mcj130101.randplayer.MainActivity::class.java))
+        }
+        finish()
+    }
+
+    /** Opens the video's folder in the app's file explorer. */
+    private fun showInFolder(sourceId: String, folder: String) {
+        if (viewModel.enterMiniPlayer()) leavingToMini = true
+        startActivity(
+            Intent(this, com.mcj130101.randplayer.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(com.mcj130101.randplayer.MainActivity.EXTRA_EXPLORE_SOURCE, sourceId)
+                .putExtra(com.mcj130101.randplayer.MainActivity.EXTRA_EXPLORE_FOLDER, folder)
+        )
+        finish()
     }
 
     /** Leaves the player when a video finishes; lands on the app's home screen. */
@@ -208,12 +262,12 @@ class PlayerActivity : ComponentActivity() {
         viewModel.saveProgress()
         val background = viewModel.settings.value.backgroundPlayback
         // Leaving PiP (closed) or going to background without background playback: pause.
-        if (!background && !isInPictureInPictureMode) playerHolder.current?.pause()
+        if (!background && !isInPictureInPictureMode && !leavingToMini) playerHolder.current?.pause()
     }
 
     override fun onDestroy() {
         playerHolder.current?.removeListener(listener)
-        if (isFinishing) {
+        if (isFinishing && !leavingToMini) {
             val keepPlaying = viewModel.settings.value.backgroundPlayback && playerHolder.current?.isPlaying == true
             if (!keepPlaying) {
                 stopService(Intent(this, PlaybackService::class.java))

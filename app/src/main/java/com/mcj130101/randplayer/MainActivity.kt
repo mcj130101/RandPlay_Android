@@ -1,6 +1,8 @@
 package com.mcj130101.randplayer
 
 import androidx.annotation.StringRes
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +72,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -77,6 +82,10 @@ import com.mcj130101.randplayer.domain.model.AppSettings
 import com.mcj130101.randplayer.domain.model.AppTheme
 import com.mcj130101.randplayer.playback.PlaybackManager
 import com.mcj130101.randplayer.playback.PlayerLauncher
+import com.mcj130101.randplayer.player.MiniPlayer
+import com.mcj130101.randplayer.player.PlaybackService
+import com.mcj130101.randplayer.player.PlayerActivity
+import com.mcj130101.randplayer.player.PlayerHolder
 import com.mcj130101.randplayer.ui.components.playErrorMessage
 import com.mcj130101.randplayer.ui.stats.StatsScreen
 import com.mcj130101.randplayer.ui.explorer.ExplorerScreen
@@ -105,14 +114,25 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var playerLauncher: PlayerLauncher
 
+    @Inject
+    lateinit var playerHolder: PlayerHolder
+
+    /** Folder to open in the explorer, sent by the player's "show in folder". */
+    private val exploreRequest = mutableStateOf<Pair<String, String>?>(null)
+
+    /** Mirrors the background playback setting, for onStop. */
+    private var backgroundPlayback = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        
+        readExploreRequest(intent)
+
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
             val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
             val sourcesViewModel: SourcesViewModel = hiltViewModel()
+            backgroundPlayback = settings.backgroundPlayback
             
             // Ping sources on app start
             LaunchedEffect(Unit) {
@@ -131,9 +151,79 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = settings.dynamicColor,
                 amoledBlack = settings.amoledBlack
             ) {
-                MainScreen(playbackManager, playerLauncher, settings)
+                Box(Modifier.fillMaxSize()) {
+                    MainScreen(
+                        playbackManager, playerLauncher, settings,
+                        exploreRequest = exploreRequest.value,
+                        onExploreHandled = { exploreRequest.value = null }
+                    )
+                    val mini by playerHolder.miniPlayer.collectAsStateWithLifecycle()
+                    val player = playerHolder.current
+                    val info = mini
+                    if (info != null && player != null) {
+                        MiniPlayer(
+                            player = player,
+                            info = info,
+                            onExpand = { expandMiniPlayer() },
+                            onClose = { closeMiniPlayer() },
+                            modifier = Modifier.navigationBarsPadding()
+                        )
+                    }
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readExploreRequest(intent)
+    }
+
+    private fun readExploreRequest(intent: Intent?) {
+        val source = intent?.getStringExtra(EXTRA_EXPLORE_SOURCE) ?: return
+        exploreRequest.value = source to (intent.getStringExtra(EXTRA_EXPLORE_FOLDER) ?: "")
+        intent.removeExtra(EXTRA_EXPLORE_SOURCE)
+    }
+
+    private fun expandMiniPlayer() {
+        val info = playerHolder.miniPlayer.value ?: return
+        val intent = when {
+            info.videoId != null -> Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_VIDEO_ID, info.videoId)
+            info.uri != null -> Intent(this, PlayerActivity::class.java)
+                .setAction(Intent.ACTION_VIEW).setData(Uri.parse(info.uri)).putExtra("title", info.title)
+            else -> return
+        }
+        // Cleared first, so this screen's onStop doesn't treat it as leaving the app.
+        playerHolder.miniPlayer.value = null
+        startActivity(intent)
+    }
+
+    private fun closeMiniPlayer() {
+        playerHolder.miniPlayer.value = null
+        stopService(Intent(this, PlaybackService::class.java))
+        playerHolder.release()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the app with the mini player open: keep playing only with background playback on.
+        if (playerHolder.miniPlayer.value != null && !isChangingConfigurations) {
+            if (!backgroundPlayback) playerHolder.current?.pause()
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && playerHolder.miniPlayer.value != null) {
+            val keep = playerHolder.current?.isPlaying == true
+            if (!keep) closeMiniPlayer()
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_EXPLORE_SOURCE = "explore_source"
+        const val EXTRA_EXPLORE_FOLDER = "explore_folder"
     }
 }
 
@@ -143,12 +233,23 @@ sealed class Screen(val route: String, @StringRes val labelRes: Int, val icon: I
     object Liked : Screen("liked", R.string.tab_liked, Icons.Default.Favorite)
     object Sources : Screen("sources", R.string.tab_sources, Icons.AutoMirrored.Filled.List)
     object Settings : Screen("settings", R.string.settings, Icons.Default.Settings)
-    object Explorer : Screen("explorer/{sourceId}", R.string.explorer, Icons.AutoMirrored.Filled.ListAlt)
+    object Explorer : Screen("explorer/{sourceId}?folder={folder}", R.string.explorer, Icons.AutoMirrored.Filled.ListAlt)
 }
 
 @Composable
-fun MainScreen(playbackManager: PlaybackManager, playerLauncher: PlayerLauncher, appSettings: AppSettings) {
+fun MainScreen(
+    playbackManager: PlaybackManager,
+    playerLauncher: PlayerLauncher,
+    appSettings: AppSettings,
+    exploreRequest: Pair<String, String>? = null,
+    onExploreHandled: () -> Unit = {}
+) {
     val navController = rememberNavController()
+    LaunchedEffect(exploreRequest) {
+        val (sourceId, folder) = exploreRequest ?: return@LaunchedEffect
+        navController.navigate("explorer/$sourceId?folder=${Uri.encode(folder)}") { launchSingleTop = true }
+        onExploreHandled()
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
@@ -369,11 +470,15 @@ fun MainScreen(playbackManager: PlaybackManager, playerLauncher: PlayerLauncher,
                 )
             }
 
-            composable(Screen.Explorer.route) { backStackEntry ->
+            composable(
+                Screen.Explorer.route,
+                arguments = listOf(navArgument("folder") { type = NavType.StringType; nullable = true; defaultValue = null })
+            ) { backStackEntry ->
                 val sourceId = backStackEntry.arguments?.getString("sourceId") ?: return@composable
+                val folder = backStackEntry.arguments?.getString("folder")
                 val viewModel: ExplorerViewModel = hiltViewModel()
-                LaunchedEffect(sourceId) {
-                    viewModel.initialize(sourceId)
+                LaunchedEffect(sourceId, folder) {
+                    viewModel.initialize(sourceId, folder)
                 }
                 ExplorerScreen(viewModel) { navController.popBackStack() }
             }

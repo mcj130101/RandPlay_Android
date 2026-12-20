@@ -10,6 +10,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheDataSource
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
 import com.mcj130101.randplayer.data.smb.SmbReadAhead
 import java.io.IOException
@@ -39,7 +41,9 @@ class SmbDataSource(private val contextProvider: SmbContextProvider) : BaseDataS
             }
             bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length
             else length - dataSpec.position
-            reader = SmbReadAhead(ctx, url, dataSpec.position)
+            // Bounded requests (e.g. the gaps between cached spans) only prefetch what was asked for.
+            val limit = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.position + dataSpec.length else Long.MAX_VALUE
+            reader = SmbReadAhead(ctx, url, dataSpec.position, limit)
         } catch (e: DataSourceException) {
             throw e
         } catch (e: IOException) {
@@ -80,12 +84,24 @@ class SmbDataSource(private val contextProvider: SmbContextProvider) : BaseDataS
     /** Routes smb:// to [SmbDataSource] and everything else (content://, file://) to the default. */
     class Factory(
         private val context: android.content.Context,
-        private val contextProvider: SmbContextProvider
+        private val contextProvider: SmbContextProvider,
+        /** Disk cache to read share videos through, asked per data source; null = read directly. */
+        private val cache: () -> Cache? = { null },
+        private val cacheListener: CacheDataSource.EventListener? = null
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = RoutingDataSource(
-            smb = SmbDataSource(contextProvider),
-            fallback = DefaultDataSource.Factory(context).createDataSource()
-        )
+        override fun createDataSource(): DataSource {
+            val direct = DataSource.Factory { SmbDataSource(contextProvider) }
+            val smb = cache()?.let { c ->
+                CacheDataSource.Factory()
+                    .setCache(c)
+                    .setUpstreamDataSourceFactory(direct)
+                    // A broken cache must never stop playback: fall back to reading the share.
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                    .setEventListener(cacheListener)
+                    .createDataSource()
+            } ?: direct.createDataSource()
+            return RoutingDataSource(smb = smb, fallback = DefaultDataSource.Factory(context).createDataSource())
+        }
     }
 
     private class RoutingDataSource(

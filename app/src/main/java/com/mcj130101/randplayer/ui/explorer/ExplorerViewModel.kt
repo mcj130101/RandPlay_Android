@@ -87,9 +87,11 @@ class ExplorerViewModel @Inject constructor(
         }
     }
 
-    fun initialize(sourceId: String) {
-        if (initializedFor == sourceId) return
-        initializedFor = sourceId
+    /** @param folder a video's folderPath to start in (opened from the player), or null for the source root. */
+    fun initialize(sourceId: String, folder: String? = null) {
+        val key = "$sourceId|$folder"
+        if (initializedFor == key) return
+        initializedFor = key
         viewModelScope.launch {
             val source = sourceRepository.getSourceById(sourceId)
             if (source == null) {
@@ -97,7 +99,12 @@ class ExplorerViewModel @Inject constructor(
                 return@launch
             }
             if (source.type == SourceType.SMB) auth = smbContextProvider.authForSource(source)
-            _uiState.update { it.copy(source = source, currentPath = source.location) }
+            val start = when {
+                folder.isNullOrEmpty() -> source.location
+                source.type == SourceType.SMB -> smbContextProvider.rootUrl(source) + folder.trim('/') + "/"
+                else -> folder
+            }
+            _uiState.update { it.copy(source = source, currentPath = start) }
 
             launch {
                 videoRepository.getVideoFlagsBySource(sourceId).collect { list ->
@@ -105,7 +112,7 @@ class ExplorerViewModel @Inject constructor(
                 }
             }
             refreshFiles()
-            updateBreadcrumbs(source.location)
+            updateBreadcrumbs(start)
         }
     }
 

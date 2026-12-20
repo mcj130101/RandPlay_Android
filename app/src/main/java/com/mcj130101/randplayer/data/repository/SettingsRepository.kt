@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -46,7 +47,20 @@ class SettingsRepository @Inject constructor(
         val CLOSE_PLAYER_ON_END = booleanPreferencesKey("close_player_on_end")
         val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
         val HARDWARE_DECODING = booleanPreferencesKey("hardware_decoding")
+        val HIDE_OVERLAYS = booleanPreferencesKey("hide_overlays")
+        val PLAYER_CLOCK = booleanPreferencesKey("player_show_clock")
+        val PLAYER_REMAINING = booleanPreferencesKey("player_show_remaining")
+        val PLAYER_AMBIENT = booleanPreferencesKey("player_ambient_mode")
+        val PLAYER_SWIPE_VIDEOS = booleanPreferencesKey("player_swipe_videos")
+        val PLAYER_MINI = booleanPreferencesKey("player_mini_player")
+        val PLAYER_ONE_HANDED = booleanPreferencesKey("player_one_handed")
+        val PLAYER_HIDDEN_BUTTONS = stringSetPreferencesKey("player_hidden_buttons")
+        val PLAYER_BRIGHTNESS = floatPreferencesKey("player_brightness")
+        val PLAYER_BOOST = floatPreferencesKey("player_volume_boost")
         val SEEK_STEP = intPreferencesKey("seek_step_seconds")
+        val SKIP_DEBOUNCE = intPreferencesKey("skip_debounce_ms")
+        val NETWORK_CACHE_MB = intPreferencesKey("network_cache_mb")
+        val DOWNLOAD_WHILE_PLAYING = booleanPreferencesKey("download_while_playing")
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val AMOLED = booleanPreferencesKey("amoled_black")
@@ -84,7 +98,20 @@ class SettingsRepository @Inject constructor(
                 closePlayerOnEnd = p[Keys.CLOSE_PLAYER_ON_END] ?: d.closePlayerOnEnd,
                 backgroundPlayback = p[Keys.BACKGROUND_PLAYBACK] ?: d.backgroundPlayback,
                 hardwareDecoding = p[Keys.HARDWARE_DECODING] ?: d.hardwareDecoding,
+                hideOverlays = p[Keys.HIDE_OVERLAYS] ?: d.hideOverlays,
+                playerShowClock = p[Keys.PLAYER_CLOCK] ?: d.playerShowClock,
+                playerShowRemaining = p[Keys.PLAYER_REMAINING] ?: d.playerShowRemaining,
+                playerAmbientMode = p[Keys.PLAYER_AMBIENT] ?: d.playerAmbientMode,
+                playerSwipeVideos = p[Keys.PLAYER_SWIPE_VIDEOS] ?: d.playerSwipeVideos,
+                playerMiniPlayer = p[Keys.PLAYER_MINI] ?: d.playerMiniPlayer,
+                playerOneHanded = p[Keys.PLAYER_ONE_HANDED] ?: d.playerOneHanded,
+                playerHiddenButtons = p[Keys.PLAYER_HIDDEN_BUTTONS] ?: d.playerHiddenButtons,
+                playerBrightness = p[Keys.PLAYER_BRIGHTNESS] ?: d.playerBrightness,
+                playerVolumeBoost = p[Keys.PLAYER_BOOST] ?: d.playerVolumeBoost,
                 seekStepSeconds = p[Keys.SEEK_STEP] ?: d.seekStepSeconds,
+                skipDebounceMs = p[Keys.SKIP_DEBOUNCE] ?: d.skipDebounceMs,
+                networkCacheMb = p[Keys.NETWORK_CACHE_MB] ?: d.networkCacheMb,
+                downloadWhilePlaying = p[Keys.DOWNLOAD_WHILE_PLAYING] ?: d.downloadWhilePlaying,
                 theme = enumOr(p[Keys.THEME], d.theme),
                 dynamicColor = p[Keys.DYNAMIC_COLOR] ?: d.dynamicColor,
                 amoledBlack = p[Keys.AMOLED] ?: d.amoledBlack,
@@ -118,7 +145,20 @@ class SettingsRepository @Inject constructor(
     suspend fun updateClosePlayerOnEnd(enabled: Boolean) = set(Keys.CLOSE_PLAYER_ON_END, enabled)
     suspend fun updateBackgroundPlayback(enabled: Boolean) = set(Keys.BACKGROUND_PLAYBACK, enabled)
     suspend fun updateHardwareDecoding(enabled: Boolean) = set(Keys.HARDWARE_DECODING, enabled)
+    suspend fun updateHideOverlays(enabled: Boolean) = set(Keys.HIDE_OVERLAYS, enabled)
+    suspend fun updatePlayerShowClock(enabled: Boolean) = set(Keys.PLAYER_CLOCK, enabled)
+    suspend fun updatePlayerShowRemaining(enabled: Boolean) = set(Keys.PLAYER_REMAINING, enabled)
+    suspend fun updatePlayerAmbientMode(enabled: Boolean) = set(Keys.PLAYER_AMBIENT, enabled)
+    suspend fun updatePlayerSwipeVideos(enabled: Boolean) = set(Keys.PLAYER_SWIPE_VIDEOS, enabled)
+    suspend fun updatePlayerMiniPlayer(enabled: Boolean) = set(Keys.PLAYER_MINI, enabled)
+    suspend fun updatePlayerOneHanded(enabled: Boolean) = set(Keys.PLAYER_ONE_HANDED, enabled)
+    suspend fun updatePlayerHiddenButtons(ids: Set<String>) = set(Keys.PLAYER_HIDDEN_BUTTONS, ids)
+    suspend fun updatePlayerBrightness(level: Float) = set(Keys.PLAYER_BRIGHTNESS, level)
+    suspend fun updatePlayerVolumeBoost(level: Float) = set(Keys.PLAYER_BOOST, level)
     suspend fun updateSeekStep(seconds: Int) = set(Keys.SEEK_STEP, seconds)
+    suspend fun updateSkipDebounce(ms: Int) = set(Keys.SKIP_DEBOUNCE, ms)
+    suspend fun updateNetworkCache(mb: Int) = set(Keys.NETWORK_CACHE_MB, mb)
+    suspend fun updateDownloadWhilePlaying(enabled: Boolean) = set(Keys.DOWNLOAD_WHILE_PLAYING, enabled)
     suspend fun updateTheme(theme: AppTheme) = set(Keys.THEME, theme.name)
     suspend fun updateDynamicColor(enabled: Boolean) = set(Keys.DYNAMIC_COLOR, enabled)
     suspend fun updateAmoled(enabled: Boolean) = set(Keys.AMOLED, enabled)
