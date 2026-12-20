@@ -54,6 +54,10 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 1")
     fun getLastPlayedVideo(): Flow<VideoEntity?>
 
+    /** Started but not finished (a resume point is saved), most recent first. */
+    @Query("SELECT * FROM videos WHERE resumePositionMs > 0 AND isExcluded = 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    fun getInProgressVideos(limit: Int = 12): Flow<List<VideoEntity>>
+
     /** Lightweight id/path pairs for de-duplicating explorer listings against the index. */
     @Query("SELECT id, isFavorite, isExcluded FROM videos WHERE sourceId = :sourceId")
     fun getVideoFlagsBySource(sourceId: String): Flow<List<VideoFlags>>

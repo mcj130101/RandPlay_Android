@@ -17,6 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import com.mcj130101.randplayer.ui.components.VideoGridMinCell
+import com.mcj130101.randplayer.ui.components.ViewModeButton
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -89,6 +95,7 @@ fun ExplorerScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val grid by viewModel.gridView.collectAsStateWithLifecycle()
     var showAddFolderDialog by remember { mutableStateOf(false) }
     var fileToRename by remember { mutableStateOf<BrowserFileItem?>(null) }
     var fileToDelete by remember { mutableStateOf<BrowserFileItem?>(null) }
@@ -106,6 +113,7 @@ fun ExplorerScreen(
                     }
                 },
                 actions = {
+                    ViewModeButton(grid = grid, onToggle = viewModel::toggleGridView)
                     IconButton(onClick = { viewModel.refreshFiles() }) {
                         Icon(Icons.Default.Refresh, "Refresh")
                     }
@@ -168,6 +176,31 @@ fun ExplorerScreen(
             } else {
                 if (displayFiles.isEmpty()) {
                     EmptyExplorerView()
+                } else if (grid) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(VideoGridMinCell),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        items(displayFiles, key = { it.id.ifEmpty { it.path } }) { file ->
+                            FileListItem(
+                                file = file,
+                                flags = uiState.flags[file.id],
+                                grid = true,
+                                onClick = {
+                                    if (file.isDirectory) viewModel.navigateTo(file.path)
+                                    else viewModel.playFile(file)
+                                },
+                                onPlay = { viewModel.playFile(file) },
+                                onToggleFavorite = { viewModel.toggleFavorite(file) },
+                                onToggleExclude = { viewModel.toggleExclude(file) },
+                                onRename = { fileToRename = file },
+                                onDelete = { fileToDelete = file }
+                            )
+                        }
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -310,6 +343,7 @@ fun Breadcrumbs(crumbs: List<Pair<String, String>>, onCrumbClick: (String) -> Un
 fun FileListItem(
     file: BrowserFileItem,
     flags: VideoFlags?,
+    grid: Boolean = false,
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -321,7 +355,67 @@ fun FileListItem(
     val isFavorite = flags?.isFavorite == true
     val isExcluded = flags?.isExcluded == true
 
-    Card(
+    if (grid) Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            if (!file.isDirectory && flags != null) {
+                VideoThumbnail(videoId = file.id, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        if (file.isDirectory) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (file.isDirectory) Icons.Default.Folder else Icons.Default.Movie,
+                        contentDescription = null,
+                        tint = if (file.isDirectory) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+            if (isFavorite) {
+                Icon(
+                    Icons.Default.Favorite,
+                    contentDescription = "Favorite",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp)
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(
+                    file.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!file.isDirectory) {
+                    Text(
+                        formatSize(file.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(onClick = { showMenu = true }) {
+                Icon(Icons.Default.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    } else Card(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))

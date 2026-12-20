@@ -62,7 +62,9 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Built-in player. Also offered to other apps as a video player. -->
+        <!-- Built-in player. Also offered to other apps as a video player.
+             Same task affinity as MainActivity (none set) so it does not get its own entry in
+             Recents; singleTask keeps one instance, since all instances share one ExoPlayer. -->
         <activity
             android:name=".player.PlayerActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|density"
@@ -71,7 +73,6 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:taskAffinity="com.mcj130101.randplayer.player"
             android:theme="@style/Theme.RandPlayer.Player">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

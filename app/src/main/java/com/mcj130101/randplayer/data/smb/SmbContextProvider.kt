@@ -50,12 +50,12 @@ class SmbContextProvider @Inject constructor(
             setProperty("jcifs.smb.client.responseTimeout", "15000")
             setProperty("jcifs.smb.client.soTimeout", "35000")
             setProperty("jcifs.smb.client.sessionTimeout", "35000")
-            // jcifs caps every SMB2 READ at rcv_buf_size (default 64 KiB), which means one network
-            // round-trip per 64 KiB and was the main cause of stutter/slow seeking. Allow 1 MiB
-            // reads (the server's negotiated MaxReadSize still applies).
-            setProperty("jcifs.smb.client.rcv_buf_size", (IO_CHUNK + 1024).toString())
-            setProperty("jcifs.smb.client.snd_buf_size", (IO_CHUNK + 1024).toString())
-            setProperty("jcifs.smb.client.transaction_buf_size", (IO_CHUNK + 2048).toString())
+            // Do NOT raise rcv_buf_size / snd_buf_size / transaction_buf_size above their 64 KiB
+            // defaults. jcifs-ng 2.1.x decodes every response into a fixed 64 KiB buffer
+            // (maximumBufferSize, not configurable) and never sets an SMB2 CreditCharge, so larger
+            // READs fail with "Message size exceeds maximum buffer size" and tear down the shared
+            // transport. That made every streamed read fail (endless buffering). Throughput comes
+            // from SmbReadAhead's parallel read lanes instead.
             setProperty("jcifs.smb.maxBuffers", "32")
         }
         BaseContext(PropertyConfiguration(props))
@@ -110,7 +110,5 @@ class SmbContextProvider @Inject constructor(
 
     companion object {
         const val CONNECT_TIMEOUT_MS = 5000
-        /** Size of a single SMB read request. */
-        const val IO_CHUNK = 1 shl 20
     }
 }

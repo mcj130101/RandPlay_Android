@@ -4,6 +4,7 @@
     <!-- Common -->
     <string name="back">Back</string>
     <string name="close">Close</string>
+    <string name="retry">Retry</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="off">Off</string>
@@ -138,6 +139,8 @@
     <string name="setting_resume_desc">Built-in player continues from the last position</string>
     <string name="setting_autoplay_next">Auto-play next random</string>
     <string name="setting_autoplay_next_desc">When a video ends, roll and play another</string>
+    <string name="setting_close_on_end">Close player when video ends</string>
+    <string name="setting_close_on_end_desc">Built-in player closes and goes back when playback finishes (auto-play next takes priority)</string>
     <string name="setting_background_desc">Keep playing audio when you leave the player</string>
     <string name="setting_hw_desc">Faster and more efficient. Turn off if a video shows artefacts or won\'t play.</string>
     <string name="setting_seek_step">Double-tap seek</string>

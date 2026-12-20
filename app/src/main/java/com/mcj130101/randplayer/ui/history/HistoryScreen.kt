@@ -1,5 +1,12 @@
 package com.mcj130101.randplayer.ui.history
 
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import com.mcj130101.randplayer.ui.components.VideoGridCard
+import com.mcj130101.randplayer.ui.components.VideoGridMinCell
+import com.mcj130101.randplayer.ui.components.VideoThumbnail
+import com.mcj130101.randplayer.ui.components.ViewModeButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +68,7 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(viewModel: HistoryViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val grid by viewModel.gridView.collectAsStateWithLifecycle()
     var showSortMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -84,6 +92,7 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
             )
 
             Row {
+                ViewModeButton(grid = grid, onToggle = viewModel::toggleGridView)
                 IconButton(onClick = { showSortMenu = true }) {
                     Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
                 }
@@ -153,6 +162,28 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
 
         if (uiState.recentItems.isEmpty() && !uiState.isLoading) {
             EmptyHistoryView()
+        } else if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(VideoGridMinCell),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(uiState.recentItems, key = { it.historyId }) { item ->
+                    val dateFormatter = remember { SimpleDateFormat("MMM dd · HH:mm", Locale.getDefault()) }
+                    VideoGridCard(
+                        videoId = item.videoId,
+                        title = item.fileName,
+                        subtitle = remember(item.playedAt) { dateFormatter.format(Date(item.playedAt)) },
+                        isFavorite = item.isFavorite,
+                        onClick = { viewModel.playVideo(item.videoId) },
+                        onFavorite = { viewModel.toggleFavorite(item.videoId, item.isFavorite) },
+                        onRemove = { viewModel.removeItem(item.videoId) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -164,7 +195,8 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                         item = item,
                         onPlay = { viewModel.playVideo(item.videoId) },
                         onRemove = { viewModel.removeItem(item.videoId) },
-                        onToggleFavorite = { viewModel.toggleFavorite(item.videoId, item.isFavorite) }
+                        onToggleFavorite = { viewModel.toggleFavorite(item.videoId, item.isFavorite) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -210,13 +242,14 @@ fun VideoHistoryCard(
     item: VideoHistoryItem,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val dateFormatter = remember { SimpleDateFormat("MMM dd · HH:mm", Locale.getDefault()) }
     val dateString = remember(item.playedAt) { dateFormatter.format(Date(item.playedAt)) }
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable { onPlay() },
@@ -232,20 +265,10 @@ fun VideoHistoryCard(
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.size(46.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
+            VideoThumbnail(
+                videoId = item.videoId,
+                modifier = Modifier.size(width = 88.dp, height = 50.dp)
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 

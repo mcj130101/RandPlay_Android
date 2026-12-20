@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Built-in player opening: grows out of the tapped card area and fades in. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="260"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
+    <scale
+        android:fromXScale="0.88" android:toXScale="1.0"
+        android:fromYScale="0.88" android:toYScale="1.0"
+        android:pivotX="50%" android:pivotY="50%" />
+    <alpha android:fromAlpha="0.0" android:toAlpha="1.0" />
+</set>

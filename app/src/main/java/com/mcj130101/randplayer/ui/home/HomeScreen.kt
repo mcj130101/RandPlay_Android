@@ -1,6 +1,13 @@
 package com.mcj130101.randplayer.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.style.TextOverflow
+import com.mcj130101.randplayer.player.formatTime
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +117,12 @@ fun HomeScreen(
             onClick = { viewModel.rollDice() },
         )
 
-        uiState.lastPlayedVideo?.let { video ->
+        if (uiState.inProgress.isNotEmpty()) {
+            ContinueWatchingRow(
+                videos = uiState.inProgress,
+                onPlay = { viewModel.playVideo(it.id, recordHistory = false) }
+            )
+        } else uiState.lastPlayedVideo?.let { video ->
             LastPlayedCard(
                 video = video,
                 onPlayClick = { viewModel.playVideo(video.id, recordHistory = false) },
@@ -134,6 +146,66 @@ fun HomeScreen(
                 value = uiState.sourceCount.toString(),
                 icon = Icons.Default.Source,
             )
+        }
+    }
+}
+
+/** Horizontally scrolling thumbnails of unfinished videos, with how much is left. */
+@Composable
+fun ContinueWatchingRow(videos: List<VideoEntity>, onPlay: (VideoEntity) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            text = "Continue watching",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(videos, key = { it.id }) { video ->
+                Column(
+                    Modifier
+                        .width(168.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onPlay(video) }
+                        .animateItem()
+                ) {
+                    Box {
+                        VideoThumbnail(
+                            videoId = video.id,
+                            progress = video.resumeProgress(),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        )
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(36.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .padding(6.dp)
+                        )
+                    }
+                    Text(
+                        text = video.fileName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    val left = video.durationMs?.let { it - video.resumePositionMs }?.takeIf { it > 0 }
+                    if (left != null) {
+                        Text(
+                            text = "${formatTime(left)} left",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -170,7 +242,7 @@ fun LastPlayedCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Continue Watching",
+                    text = "Last played",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

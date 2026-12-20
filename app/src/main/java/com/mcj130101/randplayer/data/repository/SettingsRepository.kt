@@ -43,6 +43,7 @@ class SettingsRepository @Inject constructor(
         val SECURE_STREAMING = booleanPreferencesKey("secure_streaming")
         val RESUME_PLAYBACK = booleanPreferencesKey("resume_playback")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_random")
+        val CLOSE_PLAYER_ON_END = booleanPreferencesKey("close_player_on_end")
         val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
         val HARDWARE_DECODING = booleanPreferencesKey("hardware_decoding")
         val SEEK_STEP = intPreferencesKey("seek_step_seconds")
@@ -50,6 +51,7 @@ class SettingsRepository @Inject constructor(
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val AMOLED = booleanPreferencesKey("amoled_black")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
+        val LIBRARY_GRID = booleanPreferencesKey("library_grid_view")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(value: String?, default: T): T =
@@ -79,13 +81,15 @@ class SettingsRepository @Inject constructor(
                 secureStreaming = p[Keys.SECURE_STREAMING] ?: d.secureStreaming,
                 resumePlayback = p[Keys.RESUME_PLAYBACK] ?: d.resumePlayback,
                 autoPlayNextRandom = p[Keys.AUTO_PLAY_NEXT] ?: d.autoPlayNextRandom,
+                closePlayerOnEnd = p[Keys.CLOSE_PLAYER_ON_END] ?: d.closePlayerOnEnd,
                 backgroundPlayback = p[Keys.BACKGROUND_PLAYBACK] ?: d.backgroundPlayback,
                 hardwareDecoding = p[Keys.HARDWARE_DECODING] ?: d.hardwareDecoding,
                 seekStepSeconds = p[Keys.SEEK_STEP] ?: d.seekStepSeconds,
                 theme = enumOr(p[Keys.THEME], d.theme),
                 dynamicColor = p[Keys.DYNAMIC_COLOR] ?: d.dynamicColor,
                 amoledBlack = p[Keys.AMOLED] ?: d.amoledBlack,
-                accentColorHex = p[Keys.ACCENT_COLOR] ?: d.accentColorHex
+                accentColorHex = p[Keys.ACCENT_COLOR] ?: d.accentColorHex,
+                libraryGridView = p[Keys.LIBRARY_GRID] ?: d.libraryGridView
             )
         }
         .distinctUntilChanged()
@@ -111,6 +115,7 @@ class SettingsRepository @Inject constructor(
     suspend fun updateSecureStreaming(enabled: Boolean) = set(Keys.SECURE_STREAMING, enabled)
     suspend fun updateResumePlayback(enabled: Boolean) = set(Keys.RESUME_PLAYBACK, enabled)
     suspend fun updateAutoPlayNext(enabled: Boolean) = set(Keys.AUTO_PLAY_NEXT, enabled)
+    suspend fun updateClosePlayerOnEnd(enabled: Boolean) = set(Keys.CLOSE_PLAYER_ON_END, enabled)
     suspend fun updateBackgroundPlayback(enabled: Boolean) = set(Keys.BACKGROUND_PLAYBACK, enabled)
     suspend fun updateHardwareDecoding(enabled: Boolean) = set(Keys.HARDWARE_DECODING, enabled)
     suspend fun updateSeekStep(seconds: Int) = set(Keys.SEEK_STEP, seconds)
@@ -118,6 +123,7 @@ class SettingsRepository @Inject constructor(
     suspend fun updateDynamicColor(enabled: Boolean) = set(Keys.DYNAMIC_COLOR, enabled)
     suspend fun updateAmoled(enabled: Boolean) = set(Keys.AMOLED, enabled)
     suspend fun updateAccentColor(hex: String) = set(Keys.ACCENT_COLOR, hex)
+    suspend fun updateLibraryGridView(grid: Boolean) = set(Keys.LIBRARY_GRID, grid)
 
     /** Raw access for backup/restore. */
     suspend fun snapshot(): Preferences = dataStore.data.catch { emit(emptyPreferences()) }.first()

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -55,8 +56,18 @@ class ExplorerViewModel @Inject constructor(
     private val localBrowser: LocalFileBrowser,
     private val smbBrowser: SmbBrowser,
     private val smbContextProvider: SmbContextProvider,
-    private val playbackManager: PlaybackManager
+    private val playbackManager: PlaybackManager,
+    private val settingsRepository: com.mcj130101.randplayer.data.repository.SettingsRepository
 ) : ViewModel() {
+
+    /** List / grid layout (same setting as Liked and History). */
+    val gridView: StateFlow<Boolean> = settingsRepository.settingsFlow
+        .map { it.libraryGridView }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+    fun toggleGridView() {
+        viewModelScope.launch { settingsRepository.updateLibraryGridView(!gridView.value) }
+    }
 
     private val _uiState = MutableStateFlow(ExplorerUiState())
     val uiState: StateFlow<ExplorerUiState> = _uiState.asStateFlow()

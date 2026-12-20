@@ -19,6 +19,8 @@ class VideoRepository @Inject constructor(
 
     fun getLastPlayedVideo(): Flow<VideoEntity?> = videoDao.getLastPlayedVideo()
 
+    fun getInProgressVideos(): Flow<List<VideoEntity>> = videoDao.getInProgressVideos()
+
     fun getVideoFlagsBySource(sourceId: String): Flow<List<VideoFlags>> = videoDao.getVideoFlagsBySource(sourceId)
 
     suspend fun searchInSource(sourceId: String, query: String): List<VideoEntity> {

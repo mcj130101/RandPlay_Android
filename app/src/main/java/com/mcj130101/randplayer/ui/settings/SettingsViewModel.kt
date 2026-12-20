@@ -76,6 +76,7 @@ class SettingsViewModel @Inject constructor(
     fun setSecureStreaming(enabled: Boolean) = update { updateSecureStreaming(enabled) }
     fun setResumePlayback(enabled: Boolean) = update { updateResumePlayback(enabled) }
     fun setAutoPlayNext(enabled: Boolean) = update { updateAutoPlayNext(enabled) }
+    fun setClosePlayerOnEnd(enabled: Boolean) = update { updateClosePlayerOnEnd(enabled) }
     fun setBackgroundPlayback(enabled: Boolean) = update { updateBackgroundPlayback(enabled) }
     fun setHardwareDecoding(enabled: Boolean) = update { updateHardwareDecoding(enabled) }
     fun setSeekStep(seconds: Int) = update { updateSeekStep(seconds) }

@@ -48,11 +48,15 @@ data class AppSettings(
     val secureStreaming: Boolean = true,
     val resumePlayback: Boolean = true,
     val autoPlayNextRandom: Boolean = false,
+    /** Built-in player: close and return to the previous screen when a video ends. */
+    val closePlayerOnEnd: Boolean = false,
     val backgroundPlayback: Boolean = false,
     val hardwareDecoding: Boolean = true,
     val seekStepSeconds: Int = 10,
 
     // Appearance
+    /** Liked / History shown as a thumbnail grid instead of a list. */
+    val libraryGridView: Boolean = false,
     val theme: AppTheme = AppTheme.SYSTEM,
     val dynamicColor: Boolean = false,
     val amoledBlack: Boolean = true,

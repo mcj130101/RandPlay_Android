@@ -18,6 +18,8 @@ import com.mcj130101.randplayer.playback.PlaybackSource
 import com.mcj130101.randplayer.playback.PrepareResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,7 +52,8 @@ class PlayerViewModel @Inject constructor(
     private val videoRepository: VideoRepository,
     private val sourceRepository: SourceRepository,
     private val settingsRepository: SettingsRepository,
-    private val subtitleFinder: SubtitleFinder
+    private val subtitleFinder: SubtitleFinder,
+    private val seekPreviewFactory: SeekPreview.Factory
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
@@ -64,11 +67,44 @@ class PlayerViewModel @Inject constructor(
     private val previous = ArrayDeque<String>()
     private var loadJob: Job? = null
     private var startedVideoId: String? = null
+    private var seekPreview: SeekPreview? = null
+    /** Repeats the last load (open / roll) after a failure such as an unreachable share. */
+    private var lastLoad: (() -> Unit)? = null
+
+    /**
+     * Retry after an error. A failed load is repeated; a playback error (e.g. the network dropped
+     * mid-stream) re-prepares the player, which resumes at the same position.
+     */
+    fun retry() {
+        if (_state.value.error != null) {
+            _state.update { it.copy(error = null) }
+            lastLoad?.invoke()
+        } else {
+            player.prepare()
+            player.playWhenReady = true
+        }
+    }
+
+    /** Small frame for the seek-bar preview while scrubbing; null if unavailable. */
+    suspend fun previewFrame(positionMs: Long): android.graphics.Bitmap? = seekPreview?.frameAt(positionMs)
+
+    val canPreviewFrames: Boolean get() = seekPreview?.usable == true
+
+    private fun replaceSeekPreview(new: SeekPreview?) {
+        seekPreview?.close()
+        seekPreview = new
+    }
+
+    override fun onCleared() {
+        replaceSeekPreview(null)
+        super.onCleared()
+    }
 
     /** Opens a video from our library. History was already recorded by whoever launched us. */
     fun openVideo(videoId: String) {
         if (startedVideoId == videoId) return
         startedVideoId = videoId
+        lastLoad = { startedVideoId = null; openVideo(videoId) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
@@ -85,6 +121,7 @@ class PlayerViewModel @Inject constructor(
         startedVideoId = uri.toString()
         val name = title ?: uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
         _state.update { PlayerUiState(title = name, canRollNext = false) }
+        replaceSeekPreview(seekPreviewFactory.forUri(uri))
         player.setMediaItem(
             MediaItem.Builder().setUri(uri).setMediaMetadata(MediaMetadata.Builder().setTitle(name).build()).build()
         )
@@ -93,6 +130,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun rollNext() {
+        lastLoad = ::rollNext
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             saveProgressNow()
@@ -126,7 +164,16 @@ class PlayerViewModel @Inject constructor(
         val video = source.video
         val settings = settings.value
         val sourceEntity = (source as? PlaybackSource.Smb)?.source ?: sourceRepository.getSourceById(video.sourceId)
-        val subtitles = subtitleFinder.find(video, sourceEntity)
+        // Don't hold up playback on the subtitle folder lookup: wait briefly, and if it's slower
+        // than that, start without subtitles and attach them once found.
+        val subtitleLookup = viewModelScope.async { subtitleFinder.find(video, sourceEntity) }
+        val subtitles = withTimeoutOrNull(SUBTITLE_WAIT_MS) { subtitleLookup.await() }
+        if (subtitles == null) {
+            viewModelScope.launch {
+                val late = subtitleLookup.await()
+                if (late.isNotEmpty()) attachSubtitles(video.id, late)
+            }
+        }
 
         val uri = when (source) {
             is PlaybackSource.Local -> source.uri
@@ -136,13 +183,14 @@ class PlayerViewModel @Inject constructor(
             .setUri(uri)
             .setMediaId(video.id)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(video.fileName).setDisplayTitle(video.fileName).build())
-            .setSubtitleConfigurations(subtitles.map { it.toConfig() })
+            .setSubtitleConfigurations(subtitles.orEmpty().map { it.toConfig() })
             .build()
 
         val resumeAt = video.resumePositionMs.takeIf { settings.resumePlayback && it > 5_000 }
         player.setMediaItem(item, resumeAt ?: 0L)
         player.prepare()
         player.playWhenReady = true
+        replaceSeekPreview(seekPreviewFactory.forSource(source))
 
         startedVideoId = video.id
         _state.value = PlayerUiState(
@@ -153,8 +201,21 @@ class PlayerViewModel @Inject constructor(
             loading = false,
             hasPrevious = previous.isNotEmpty(),
             canRollNext = true,
-            externalSubtitles = subtitles
+            externalSubtitles = subtitles.orEmpty()
         )
+    }
+
+    /** Adds subtitles found after playback started, if the same video is still playing. */
+    private fun attachSubtitles(videoId: String, subs: List<FoundSubtitle>) {
+        val current = player.currentMediaItem ?: return
+        if (current.mediaId != videoId) return
+        val configs = (current.localConfiguration?.subtitleConfigurations ?: emptyList()) + subs.map { it.toConfig() }
+        val position = player.currentPosition
+        val playWhenReady = player.playWhenReady
+        player.setMediaItem(current.buildUpon().setSubtitleConfigurations(configs).build(), position)
+        player.prepare()
+        player.playWhenReady = playWhenReady
+        _state.update { if (it.video?.id == videoId) it.copy(externalSubtitles = it.externalSubtitles + subs) else it }
     }
 
     /** Adds a subtitle file picked by the user and keeps the current position. */
@@ -203,10 +264,15 @@ class PlayerViewModel @Inject constructor(
         videoRepository.updatePlaybackPosition(video.id, if (finished) 0 else pos, duration)
     }
 
-    fun onPlaybackEnded() {
+    /** @param close invoked when the "close player when video ends" setting applies. */
+    fun onPlaybackEnded(close: () -> Unit) {
         viewModelScope.launch {
             saveProgressNow()
-            if (settings.value.autoPlayNextRandom && _state.value.canRollNext) rollNext()
+            val s = settings.value
+            when {
+                s.autoPlayNextRandom && _state.value.canRollNext -> rollNext()
+                s.closePlayerOnEnd -> close()
+            }
         }
     }
 
@@ -238,4 +304,9 @@ class PlayerViewModel @Inject constructor(
             .setLabel(label)
             .setSelectionFlags(if (select) androidx.media3.common.C.SELECTION_FLAG_DEFAULT else 0)
             .build()
+
+    private companion object {
+        /** How long playback start may wait for the subtitle lookup. */
+        const val SUBTITLE_WAIT_MS = 300L
+    }
 }

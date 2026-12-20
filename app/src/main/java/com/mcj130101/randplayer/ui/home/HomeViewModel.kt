@@ -24,6 +24,8 @@ data class HomeUiState(
     val sourceCount: Int = 0,
     val isRolling: Boolean = false,
     val lastPlayedVideo: VideoEntity? = null,
+    /** "Continue watching": videos with a saved resume point. */
+    val inProgress: List<VideoEntity> = emptyList(),
     val error: PlayError? = null
 )
 
@@ -37,14 +39,17 @@ class HomeViewModel @Inject constructor(
     private val _isRolling = MutableStateFlow(false)
     private val _error = MutableStateFlow<PlayError?>(null)
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val library = combine(
         videoRepository.getVideoCount(),
         sourceRepository.getSourceCount(),
         videoRepository.getLastPlayedVideo(),
-        _isRolling,
-        _error
-    ) { videoCount, sourceCount, lastPlayed, isRolling, error ->
-        HomeUiState(videoCount, sourceCount, isRolling, lastPlayed, error)
+        videoRepository.getInProgressVideos()
+    ) { videoCount, sourceCount, lastPlayed, inProgress ->
+        HomeUiState(videoCount, sourceCount, lastPlayedVideo = lastPlayed, inProgress = inProgress)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(library, _isRolling, _error) { base, isRolling, error ->
+        base.copy(isRolling = isRolling, error = error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun rollDice() {

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.ColorLens
@@ -292,10 +293,11 @@ fun SettingsScreen(
             val tSecure = stringResource(R.string.setting_secure_streaming)
             val tResume = stringResource(R.string.setting_resume)
             val tAuto = stringResource(R.string.setting_autoplay_next)
+            val tClose = stringResource(R.string.setting_close_on_end)
             val tBg = stringResource(R.string.player_background_play)
             val tHw = stringResource(R.string.player_hw_decoding)
             val tSeek = stringResource(R.string.setting_seek_step)
-            if (visible(tPlayer, tSecure, tResume, tAuto, tBg, tHw, tSeek)) {
+            if (visible(tPlayer, tSecure, tResume, tAuto, tClose, tBg, tHw, tSeek)) {
                 SettingsSectionHeader(title = stringResource(R.string.section_playback))
                 SettingsGroupCard {
                     var playerMenuExpanded by remember { mutableStateOf(false) }
@@ -312,7 +314,7 @@ fun SettingsScreen(
                             DropdownMenu(expanded = playerMenuExpanded, onDismissRequest = { playerMenuExpanded = false }) {
                                 PlayerSelectionMode.entries.forEach { mode ->
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(playerModeLabel(mode)) + if (mode == PlayerSelectionMode.SPECIFIC_APP) "…" else "") },
+                                        text = { Text(stringResource(playerModeLabel(mode)) + if (mode == PlayerSelectionMode.SPECIFIC_APP) "â€¦" else "") },
                                         onClick = {
                                             playerMenuExpanded = false
                                             if (mode == PlayerSelectionMode.SPECIFIC_APP) {
@@ -334,6 +336,8 @@ fun SettingsScreen(
                     SettingRowToggle(Icons.Outlined.History, tResume, stringResource(R.string.setting_resume_desc), settings.resumePlayback, viewModel::setResumePlayback)
                     Divider()
                     SettingRowToggle(Icons.Outlined.SkipNext, tAuto, stringResource(R.string.setting_autoplay_next_desc), settings.autoPlayNextRandom, viewModel::setAutoPlayNext)
+                    Divider()
+                    SettingRowToggle(Icons.AutoMirrored.Outlined.ExitToApp, tClose, stringResource(R.string.setting_close_on_end_desc), settings.closePlayerOnEnd, viewModel::setClosePlayerOnEnd)
                     Divider()
                     SettingRowToggle(Icons.Outlined.Headphones, tBg, stringResource(R.string.setting_background_desc), settings.backgroundPlayback, viewModel::setBackgroundPlayback)
                     Divider()

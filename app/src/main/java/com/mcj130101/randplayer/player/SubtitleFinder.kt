@@ -36,7 +36,14 @@ class SubtitleFinder @Inject constructor(
         source ?: return emptyList()
         val ctx = smbContextProvider.contextForSource(source)
         val folderUrl = video.id.substringBeforeLast('/') + "/"
-        val names = SmbFile(folderUrl, ctx).use { dir -> dir.list().toList() }
+        // Let the server filter by name ("movie*") instead of listing a possibly huge folder.
+        val names = SmbFile(folderUrl, ctx).use { dir ->
+            try {
+                dir.listFiles("$base*").map { f -> f.use { it.name.trimEnd('/') } }
+            } catch (_: Exception) {
+                dir.list().toList()
+            }
+        }
         return names.mapNotNull { name -> match(base, name) { mime ->
             val url = folderUrl + name
             smbContextProvider.registerUrl(url, source)

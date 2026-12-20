@@ -2,7 +2,6 @@ package com.mcj130101.randplayer.data.thumbnail
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -18,10 +17,8 @@ import com.mcj130101.randplayer.data.local.dao.VideoDao
 import com.mcj130101.randplayer.data.local.dao.VideoSourceDao
 import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
+import com.mcj130101.randplayer.data.smb.SmbMediaDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
-import jcifs.CIFSContext
-import jcifs.smb.SmbFile
-import jcifs.smb.SmbRandomAccessFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -140,26 +137,5 @@ class VideoThumbnailFetcher(
 
     private companion object {
         const val THUMB_WIDTH = 384
-    }
-}
-
-/** Random-access MediaDataSource over SMB for MediaMetadataRetriever. */
-private class SmbMediaDataSource(context: CIFSContext, url: String) : MediaDataSource() {
-    private val file = SmbFile(url, context)
-    private val raf = SmbRandomAccessFile(file, "r")
-    private val size = file.length()
-
-    @Synchronized
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-        if (position >= this.size) return -1
-        raf.seek(position)
-        return raf.read(buffer, offset, size)
-    }
-
-    override fun getSize(): Long = size
-
-    override fun close() {
-        runCatching { raf.close() }
-        runCatching { file.close() }
     }
 }

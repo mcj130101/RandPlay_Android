@@ -16,6 +16,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import com.mcj130101.randplayer.ui.components.VideoGridCard
+import com.mcj130101.randplayer.ui.components.VideoGridMinCell
+import com.mcj130101.randplayer.ui.components.VideoThumbnail
+import com.mcj130101.randplayer.ui.components.ViewModeButton
+import com.mcj130101.randplayer.ui.components.resumeProgress
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -56,6 +64,7 @@ import java.util.Locale
 @Composable
 fun LikedScreen(viewModel: LikedViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val grid by viewModel.gridView.collectAsStateWithLifecycle()
     var showSortMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -78,8 +87,11 @@ fun LikedScreen(viewModel: LikedViewModel) {
                 color = MaterialTheme.colorScheme.onBackground,
             )
 
-            IconButton(onClick = { showSortMenu = true }) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+            Row {
+                ViewModeButton(grid = grid, onToggle = viewModel::toggleGridView)
+                IconButton(onClick = { showSortMenu = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+                }
             }
             
             if (showSortMenu) {
@@ -136,6 +148,28 @@ fun LikedScreen(viewModel: LikedViewModel) {
 
         if (uiState.videos.isEmpty()) {
             EmptyLikedView(hasFilter = uiState.searchQuery.isNotEmpty())
+        } else if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(VideoGridMinCell),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(uiState.videos, key = { it.id }) { video ->
+                    VideoGridCard(
+                        videoId = video.id,
+                        title = video.fileName,
+                        subtitle = "${video.playCount} plays",
+                        isFavorite = video.isFavorite,
+                        durationMs = video.durationMs,
+                        progress = video.resumeProgress(),
+                        onClick = { viewModel.playVideo(video.id) },
+                        onFavorite = { viewModel.toggleFavorite(video.id, video.isFavorite) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -146,7 +180,8 @@ fun LikedScreen(viewModel: LikedViewModel) {
                     LikedVideoItem(
                         video = video,
                         onPlayClick = { viewModel.playVideo(video.id) },
-                        onFavoriteClick = { viewModel.toggleFavorite(video.id, video.isFavorite) }
+                        onFavoriteClick = { viewModel.toggleFavorite(video.id, video.isFavorite) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -191,10 +226,11 @@ fun EmptyLikedView(hasFilter: Boolean) {
 fun LikedVideoItem(
     video: VideoEntity,
     onPlayClick: () -> Unit,
-    onFavoriteClick: () -> Unit
+    onFavoriteClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable { onPlayClick() },
@@ -210,20 +246,12 @@ fun LikedVideoItem(
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(46.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Movie,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            VideoThumbnail(
+                videoId = video.id,
+                durationMs = video.durationMs,
+                progress = video.resumeProgress(),
+                modifier = Modifier.size(width = 88.dp, height = 50.dp)
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 

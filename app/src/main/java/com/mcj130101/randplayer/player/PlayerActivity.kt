@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import com.mcj130101.randplayer.R
 import com.mcj130101.randplayer.ui.theme.RandPlayerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -54,12 +55,13 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) viewModel.onPlaybackEnded()
+            if (playbackState == Player.STATE_ENDED) viewModel.onPlaybackEnded(::closeAfterEnd)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setPlayerTransitions()
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -105,6 +107,35 @@ class PlayerActivity : ComponentActivity() {
             intent.action == Intent.ACTION_VIEW && intent.data != null ->
                 viewModel.openUri(intent.data!!, intent.getStringExtra("title") ?: intent.getStringExtra(Intent.EXTRA_TITLE))
         }
+    }
+
+    /** Zoom/fade the player in over the app and back out when it closes. */
+    private fun setPlayerTransitions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.player_enter, R.anim.hold)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.hold, R.anim.player_exit)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.player_enter, R.anim.hold)
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.hold, R.anim.player_exit)
+        }
+    }
+
+    /** Leaves the player when a video finishes; lands on the app's home screen. */
+    private fun closeAfterEnd() {
+        if (isFinishing || isDestroyed) return
+        // Started from the widget / tile / shortcut there is no app screen underneath: open it.
+        if (isTaskRoot && intent.getStringExtra(EXTRA_VIDEO_ID) != null) {
+            startActivity(Intent(this, com.mcj130101.randplayer.MainActivity::class.java))
+        }
+        finish()
     }
 
     private fun applyOrientation() {

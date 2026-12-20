@@ -29,7 +29,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -224,6 +232,15 @@ fun PlayerScreen(
     var boost by remember { mutableFloatStateOf(0f) } // 0..1 => +0..+100 %
 
     fun poke() { interaction++ ; controlsVisible = true }
+
+    // Seek-bar preview frame while scrubbing (one request per 5 s bucket, latest wins).
+    var previewFrame by remember { mutableStateOf<ImageBitmap?>(null) }
+    val previewBucket = scrubPosition?.let { it / SeekPreview.BUCKET_MS }
+    LaunchedEffect(previewBucket, ui.video?.id) {
+        val target = scrubPosition
+        if (target == null) { previewFrame = null; return@LaunchedEffect }
+        viewModel.previewFrame(target)?.let { previewFrame = it.asImageBitmap() }
+    }
 
     // Poll position (cheap) while visible.
     LaunchedEffect(player) {
@@ -490,8 +507,13 @@ fun PlayerScreen(
                         showFavorite = ui.video != null,
                         isPlaying = isPlaying,
                         ended = playbackState == Player.STATE_ENDED,
-                        position = scrubPosition ?: position,
-                        buffered = buffered,
+                        // Lambdas: the 200 ms position ticks then only recompose the seek row,
+                        // not the whole player screen.
+                        position = { scrubPosition ?: position },
+                        scrubbing = scrubPosition != null,
+                        previewFrame = previewFrame,
+                        showPreviewFrame = viewModel.canPreviewFrames,
+                        buffered = { buffered },
                         duration = duration,
                         showRemaining = showRemaining,
                         speed = speed,
@@ -566,6 +588,7 @@ fun PlayerScreen(
                     canSwitchDecoder = playerError?.errorCode in DECODER_ERRORS,
                     onSwitchDecoder = { playerError = null; viewModel.setPreferSoftwareDecoding(settings.hardwareDecoding) },
                     onNext = { playerError = null; viewModel.clearError(); viewModel.rollNext() },
+                    onRetry = { playerError = null; viewModel.retry() },
                     onClose = onBack,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -632,8 +655,11 @@ private fun ControlsOverlay(
     showFavorite: Boolean,
     isPlaying: Boolean,
     ended: Boolean,
-    position: Long,
-    buffered: Long,
+    position: () -> Long,
+    scrubbing: Boolean,
+    previewFrame: ImageBitmap?,
+    showPreviewFrame: Boolean,
+    buffered: () -> Long,
     duration: Long,
     showRemaining: Boolean,
     speed: Float,
@@ -731,20 +757,12 @@ private fun ControlsOverlay(
 
             Spacer(Modifier.weight(1f))
 
-            // Seek bar
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                Text(formatTime(position), color = Color.White, fontSize = 13.sp, modifier = Modifier.widthIn(min = 52.dp))
-                SeekBar(
-                    position = position, buffered = buffered, duration = duration, accent = accent,
-                    onScrub = onScrub, onScrubEnd = onScrubEnd,
-                    modifier = Modifier.weight(1f).height(32.dp).padding(horizontal = 8.dp)
-                )
-                Text(
-                    if (showRemaining && duration > 0) "-" + formatTime(duration - position) else formatTime(duration),
-                    color = Color.White, fontSize = 13.sp,
-                    modifier = Modifier.widthIn(min = 52.dp).clickable(onClick = onToggleRemaining)
-                )
-            }
+            SeekSection(
+                position = position, buffered = buffered, duration = duration,
+                scrubbing = scrubbing, previewFrame = previewFrame, showPreviewFrame = showPreviewFrame,
+                showRemaining = showRemaining, accent = accent,
+                onScrub = onScrub, onScrubEnd = onScrubEnd, onToggleRemaining = onToggleRemaining
+            )
 
             // Bottom tools
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -755,6 +773,93 @@ private fun ControlsOverlay(
                 ToolChip(String.format(Locale.US, "%.2gx", speed), Icons.Default.Speed) { onPanel(Panel.SPEED) }
                 PlayerIconButton(Icons.Default.PictureInPictureAlt, stringResource(R.string.player_pip), onClick = onPip)
             }
+        }
+    }
+}
+
+/** Preview bubble + seek bar with times. The only part that reads the ticking position. */
+@Composable
+private fun SeekSection(
+    position: () -> Long,
+    buffered: () -> Long,
+    duration: Long,
+    scrubbing: Boolean,
+    previewFrame: ImageBitmap?,
+    showPreviewFrame: Boolean,
+    showRemaining: Boolean,
+    accent: Color,
+    onScrub: (Long) -> Unit,
+    onScrubEnd: () -> Unit,
+    onToggleRemaining: () -> Unit
+) {
+    val pos = position()
+    Column(Modifier.fillMaxWidth()) {
+        if (scrubbing && duration > 0) {
+            SeekPreviewBubble(position = pos, duration = duration, frame = previewFrame, showFrame = showPreviewFrame || previewFrame != null, accent = accent)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Text(formatTime(pos), color = Color.White, fontSize = 13.sp, modifier = Modifier.widthIn(min = 52.dp))
+            SeekBar(
+                position = pos, buffered = buffered(), duration = duration, accent = accent,
+                onScrub = onScrub, onScrubEnd = onScrubEnd,
+                modifier = Modifier.weight(1f).height(32.dp).padding(horizontal = 8.dp)
+            )
+            Text(
+                if (showRemaining && duration > 0) "-" + formatTime(duration - pos) else formatTime(duration),
+                color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.widthIn(min = 52.dp).clickable(onClick = onToggleRemaining)
+            )
+        }
+    }
+}
+
+/**
+ * Frame + time above the seek bar, following the scrub position. Laid out with zero height so it
+ * floats over the controls instead of pushing them up.
+ */
+@Composable
+private fun SeekPreviewBubble(position: Long, duration: Long, frame: ImageBitmap?, showFrame: Boolean, accent: Color) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(0.dp)
+            // Roughly the seek bar's horizontal extent (time labels + padding on each side).
+            .padding(horizontal = 76.dp)
+    ) {
+        val w = 160.dp
+        val frac = (position.toFloat() / duration).coerceIn(0f, 1f)
+        val x = (maxWidth * frac - w / 2).coerceIn(0.dp, (maxWidth - w).coerceAtLeast(0.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .offset(x = x)
+                .width(w)
+                .wrapContentHeight(Alignment.Bottom, unbounded = true)
+                .padding(bottom = 8.dp)
+        ) {
+            if (showFrame) Box(
+                Modifier
+                    .width(w)
+                    .height(w * 9 / 16)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black)
+                    .border(2.dp, accent, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (frame != null) {
+                    Image(frame, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                } else {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                formatTime(position),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -835,6 +940,7 @@ private fun ErrorCard(
     canSwitchDecoder: Boolean,
     onSwitchDecoder: () -> Unit,
     onNext: () -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -844,6 +950,7 @@ private fun ErrorCard(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+                if (!canSwitchDecoder) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 if (canSwitchDecoder) TextButton(onClick = onSwitchDecoder) { Text(stringResource(R.string.player_switch_decoder)) }
                 if (canRollNext) TextButton(onClick = onNext) { Text(stringResource(R.string.player_next_random)) }
             }

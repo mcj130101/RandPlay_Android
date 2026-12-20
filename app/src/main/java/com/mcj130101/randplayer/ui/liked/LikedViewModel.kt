@@ -24,8 +24,18 @@ data class LikedUiState(
 @HiltViewModel
 class LikedViewModel @Inject constructor(
     private val videoRepository: VideoRepository,
-    private val playbackManager: PlaybackManager
+    private val playbackManager: PlaybackManager,
+    private val settingsRepository: com.mcj130101.randplayer.data.repository.SettingsRepository
 ) : ViewModel() {
+
+    /** List / grid layout, shared by Liked and History and remembered across launches. */
+    val gridView: StateFlow<Boolean> = settingsRepository.settingsFlow
+        .map { it.libraryGridView }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleGridView() {
+        viewModelScope.launch { settingsRepository.updateLibraryGridView(!gridView.value) }
+    }
 
     private val _searchQuery = MutableStateFlow("")
     private val _sortOrder = MutableStateFlow(SortOrder.LAST_PLAYED)
