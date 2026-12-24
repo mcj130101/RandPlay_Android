@@ -88,6 +88,7 @@ import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.scanner.DiscoveredServer
 import com.mcj130101.randplayer.data.scanner.SmbFileItem
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 fun AddSourceScreen(
@@ -430,12 +431,16 @@ fun SmbEditForm(
 @Composable
 fun SmbSourceDiscoveryFlow(viewModel: SourceEditorViewModel, onComplete: () -> Unit) {
     val state by viewModel.smbAddState.collectAsStateWithLifecycle()
-    val discoveredServers by viewModel.discoveredServers.collectAsStateWithLifecycle()
+    // Scan only once the permission prompt is answered, so system dialogs don't stack up.
+    var permissionsAnswered by remember { mutableStateOf(false) }
+    val discoveredServers by remember(permissionsAnswered) {
+        if (permissionsAnswered) viewModel.discoveredServers else MutableStateFlow(emptyList<DiscoveredServer>())
+    }.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ -> }
+    ) { _ -> permissionsAnswered = true }
 
     LaunchedEffect(Unit) {
         viewModel.resetSmbState()
@@ -448,6 +453,8 @@ fun SmbSourceDiscoveryFlow(viewModel: SourceEditorViewModel, onComplete: () -> U
         }
         if (permissions.isNotEmpty()) {
             permissionLauncher.launch(permissions.toTypedArray())
+        } else {
+            permissionsAnswered = true
         }
     }
 

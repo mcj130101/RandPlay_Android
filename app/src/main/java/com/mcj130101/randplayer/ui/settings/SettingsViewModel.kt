@@ -79,6 +79,7 @@ class SettingsViewModel @Inject constructor(
     fun setResumePlayback(enabled: Boolean) = update { updateResumePlayback(enabled) }
     fun setAutoPlayNext(enabled: Boolean) = update { updateAutoPlayNext(enabled) }
     fun setClosePlayerOnEnd(enabled: Boolean) = update { updateClosePlayerOnEnd(enabled) }
+    fun setPlayerMiniPlayer(enabled: Boolean) = update { updatePlayerMiniPlayer(enabled) }
     fun setBackgroundPlayback(enabled: Boolean) = update { updateBackgroundPlayback(enabled) }
     fun setHardwareDecoding(enabled: Boolean) = update { updateHardwareDecoding(enabled) }
     fun setHideOverlays(enabled: Boolean) = update { updateHideOverlays(enabled) }

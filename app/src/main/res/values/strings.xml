@@ -182,6 +182,7 @@
     <string name="setting_hide_overlays_desc">Built-in player turns off subtitles, captions and image overlays that come as separate tracks. Watermarks drawn into the picture stay</string>
     <string name="setting_close_on_end">Close player when video ends</string>
     <string name="setting_close_on_end_desc">Built-in player closes and goes back when playback finishes (auto-play next takes priority)</string>
+    <string name="setting_mini_player_desc">Built-in player shrinks to a small window when you press back. Turn off to close the video instead</string>
     <string name="setting_background_desc">Keep playing audio when you leave the player</string>
     <string name="setting_hw_desc">Faster and more efficient. Turn off if a video shows artefacts or won\'t play.</string>
     <string name="setting_seek_step">Double-tap seek</string>
@@ -234,6 +235,20 @@
         <item>Auto sync|Keeps your library up to date in the background, on Wi-Fi or while charging if you prefer</item>
         <item>Library|Liked videos, watch history and resume where you left off, in list or grid view</item>
         <item>Make it yours|Light, dark and AMOLED themes, accent colours, external player support and backup/restore</item>
+    </string-array>
+
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_desc">What the app stores and what leaves your device</string>
+    <!-- Title|text. Keep in step with play-store/privacy-policy/index.html -->
+    <string-array name="privacy_policy_sections">
+        <item>In short|RandPlayer plays videos that you already have on your device or on your own network. It has no accounts, ads, analytics or tracking. The developer does not run a server for the app and does not receive your data.</item>
+        <item>Stored on your device|The folders and network shares you add, and details of the videos in them. Likes, excluded videos, play counts, watch history and resume positions. Settings, scan logs, thumbnails and, if the cache is on, parts of network videos you played. Sign-in details for network shares are encrypted with a key held in the Android Keystore.</item>
+        <item>Network shares|The app connects directly to the server you choose, signs in with the details you entered and reads files from it. If you rename or delete a file in the app, that change is made on the server. Whether this traffic is encrypted depends on your server and network. When you look for a share, the app checks devices on your local network for file sharing, only to show you a list.</item>
+        <item>Other apps and backups|If you open a video in another player, that app gets access to it. Backup files you create contain your library data, history and settings, but not passwords, and are not encrypted. If Android backup is on, Android may save app data, except network passwords, to your Google account or copy it to a new device. The developer has no access to any of this.</item>
+        <item>Permissions|You choose which folders the app can reach. Network, local network and nearby Wi-Fi devices access is used to find and stream from shares, not to work out your location. Notifications and foreground services keep playback, streaming and sync running. The app can keep the device awake during playback and restores the sync schedule after a restart. Play on shake reads the motion sensor and does not store the readings.</item>
+        <item>Deleting your data|You can clear watch history, scan logs and the video cache in the app. Removing a source also removes its indexed videos and saved sign-in details. Clearing the app\'s storage or uninstalling it removes all its data from the device. Delete backup files and any Android backup separately.</item>
+        <item>Children|RandPlayer is not directed at children, and it does not knowingly collect information from anyone.</item>
+        <item>Changes and contact|Changes to this policy are published in the app and on its Google Play page. For questions, write to the support email shown there.</item>
     </string-array>
 
     <!-- Stats -->

@@ -15,9 +15,10 @@ import com.mcj130101.randplayer.sync.SyncCoordinator
 import com.mcj130101.randplayer.data.smb.SmbAuth
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -51,8 +52,12 @@ class SourceEditorViewModel @Inject constructor(
     private val syncCoordinator: SyncCoordinator
 ) : ViewModel() {
 
-    private val _discoveredServers = MutableStateFlow<List<DiscoveredServer>>(emptyList())
-    val discoveredServers: StateFlow<List<DiscoveredServer>> = _discoveredServers.asStateFlow()
+    /**
+     * Scans the network only while something collects this (the SMB screen). Scanning makes
+     * Android 17 show a local network prompt, which must not appear when adding a phone folder.
+     */
+    val discoveredServers: StateFlow<List<DiscoveredServer>> = discoveryManager.discoverServers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _smbAddState = MutableStateFlow<SmbAddState>(SmbAddState.Discovering)
     val smbAddState: StateFlow<SmbAddState> = _smbAddState.asStateFlow()
@@ -114,14 +119,6 @@ class SourceEditorViewModel @Inject constructor(
                 recursive = recursive
             )
             sourceRepository.updateSource(updated)
-        }
-    }
-
-    init {
-        viewModelScope.launch {
-            discoveryManager.discoverServers().collectLatest {
-                _discoveredServers.value = it
-            }
         }
     }
 

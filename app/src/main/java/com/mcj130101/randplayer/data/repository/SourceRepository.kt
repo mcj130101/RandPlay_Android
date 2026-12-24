@@ -1,18 +1,23 @@
 package com.mcj130101.randplayer.data.repository
 
+import com.mcj130101.randplayer.data.local.SecureCredentialStore
 import com.mcj130101.randplayer.data.local.dao.SyncLogDao
 import com.mcj130101.randplayer.data.local.dao.VideoSourceDao
 import com.mcj130101.randplayer.data.local.entity.SyncLogEntity
 import com.mcj130101.randplayer.data.local.entity.SyncStatus
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
+import dagger.Lazy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SourceRepository @Inject constructor(
     private val sourceDao: VideoSourceDao,
-    private val syncLogDao: SyncLogDao
+    private val syncLogDao: SyncLogDao,
+    private val credentialStore: Lazy<SecureCredentialStore>
 ) {
     fun getAllSources(): Flow<List<VideoSourceEntity>> = sourceDao.getAllSources()
     
@@ -24,7 +29,14 @@ class SourceRepository @Inject constructor(
     
     suspend fun updateSource(source: VideoSourceEntity) = sourceDao.updateSource(source)
     
-    suspend fun deleteSource(id: String) = sourceDao.deleteSource(id)
+    /** Removes the source and its saved sign-in details, so no password outlives it on the device. */
+    suspend fun deleteSource(id: String) {
+        val credentialId = sourceDao.getSourceById(id)?.credentialId
+        sourceDao.deleteSource(id)
+        if (credentialId != null) {
+            withContext(Dispatchers.IO) { credentialStore.get().deleteCredential(credentialId) }
+        }
+    }
     
     suspend fun updateSyncStatus(id: String, status: SyncStatus, error: String? = null) {
         sourceDao.updateSyncStatus(id, System.currentTimeMillis(), status, error)

@@ -68,7 +68,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.Sync
@@ -119,6 +121,7 @@ fun SettingsScreen(
     var showPlayerPicker by remember { mutableStateOf(false) }
     var showSourcePicker by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -303,6 +306,7 @@ fun SettingsScreen(
             val tResume = stringResource(R.string.setting_resume)
             val tAuto = stringResource(R.string.setting_autoplay_next)
             val tClose = stringResource(R.string.setting_close_on_end)
+            val tMini = stringResource(R.string.player_mini_player)
             val tBg = stringResource(R.string.player_background_play)
             val tHw = stringResource(R.string.player_hw_decoding)
             val tOverlays = stringResource(R.string.setting_hide_overlays)
@@ -311,7 +315,7 @@ fun SettingsScreen(
             val tCombine = stringResource(R.string.setting_skip_combine)
             val tCache = stringResource(R.string.setting_network_cache)
             val tDownload = stringResource(R.string.setting_download_while_playing)
-            if (visible(tPlayer, tSecure, tResume, tAuto, tClose, tBg, tHw, tOverlays, tSeek, tCombine, tCache, tDownload)) {
+            if (visible(tPlayer, tSecure, tResume, tAuto, tClose, tMini, tBg, tHw, tOverlays, tSeek, tCombine, tCache, tDownload)) {
                 SettingsSectionHeader(title = stringResource(R.string.section_playback))
                 SettingsGroupCard {
                     var playerMenuExpanded by remember { mutableStateOf(false) }
@@ -352,6 +356,8 @@ fun SettingsScreen(
                     SettingRowToggle(Icons.Outlined.SkipNext, tAuto, stringResource(R.string.setting_autoplay_next_desc), settings.autoPlayNextRandom, viewModel::setAutoPlayNext)
                     Divider()
                     SettingRowToggle(Icons.AutoMirrored.Outlined.ExitToApp, tClose, stringResource(R.string.setting_close_on_end_desc), settings.closePlayerOnEnd, viewModel::setClosePlayerOnEnd)
+                    Divider()
+                    SettingRowToggle(Icons.Outlined.PictureInPicture, tMini, stringResource(R.string.setting_mini_player_desc), settings.playerMiniPlayer, viewModel::setPlayerMiniPlayer)
                     Divider()
                     SettingRowToggle(Icons.Outlined.Headphones, tBg, stringResource(R.string.setting_background_desc), settings.backgroundPlayback, viewModel::setBackgroundPlayback)
                     Divider()
@@ -450,6 +456,13 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                     onClick = { showAbout = true }
                 )
+                Divider()
+                SettingActionRow(
+                    icon = Icons.Outlined.PrivacyTip,
+                    title = stringResource(R.string.privacy_policy),
+                    subtitle = stringResource(R.string.privacy_policy_desc),
+                    onClick = { showPrivacyPolicy = true }
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -457,6 +470,7 @@ fun SettingsScreen(
     }
 
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
+    if (showPrivacyPolicy) PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
 
     if (showPlayerPicker) {
         AlertDialog(
