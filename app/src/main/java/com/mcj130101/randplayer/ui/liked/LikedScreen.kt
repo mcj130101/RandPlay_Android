@@ -108,6 +108,7 @@ fun LikedScreen(viewModel: LikedViewModel) {
                         subtitle = subtitle(video),
                         durationMs = video.durationMs,
                         progress = video.resumeProgress(),
+                        unavailable = uiState.unavailable[video.sourceId],
                         onClick = { viewModel.playVideo(video.id) },
                         modifier = Modifier.animateItem()
                     ) { LikeButton(liked = true) { unlike(video) } }
@@ -126,7 +127,8 @@ fun LikedScreen(viewModel: LikedViewModel) {
                                 video.id,
                                 Modifier.size(width = 108.dp, height = 61.dp),
                                 durationMs = video.durationMs,
-                                progress = video.resumeProgress()
+                                progress = video.resumeProgress(),
+                                unavailable = uiState.unavailable[video.sourceId]
                             )
                         },
                         trailing = { LikeButton(liked = true) { unlike(video) } }

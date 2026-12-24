@@ -1,5 +1,9 @@
 package com.mcj130101.randplayer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.mcj130101.randplayer.ui.components.StreamingNotificationDialog
 import com.mcj130101.randplayer.playback.AccessRequest
 import com.mcj130101.randplayer.playback.PlaybackSource
@@ -146,11 +150,12 @@ class MainActivity : ComponentActivity() {
             val sourcesViewModel: SourcesViewModel = hiltViewModel()
             backgroundPlayback = settings.backgroundPlayback
             
-            // Ping sources on app start
-            LaunchedEffect(Unit) {
-                sourcesViewModel.pingSources()
+            // Keeps "Offline" labels right while the app is on screen.
+            val lifecycleOwner = LocalLifecycleOwner.current
+            LaunchedEffect(lifecycleOwner) {
+                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { sourcesViewModel.watchSources() }
             }
-            
+
             val isDarkTheme = when (settings.theme) {
                 AppTheme.SYSTEM -> isSystemInDarkTheme()
                 AppTheme.LIGHT -> false
@@ -349,124 +354,13 @@ fun MainScreen(
     // Back from any other tab returns to Home first.
     BackHandler(enabled = isDashboard && pagerState.currentPage != 0) { selectTab(0) }
 
-    // Five tabs have to fit on narrow phones.
-    val iconTabWidth = if (LocalConfiguration.current.screenWidthDp < 350) 40.dp else 44.dp
-
     CompositionLocalProvider(LocalSnackbar provides snackbarHostState) {
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (isDashboard && !useRail) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .height(64.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Outer Floating Capsule Bar
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = CircleShape,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            mainScreens.forEachIndexed { index, screen ->
-                                val isSelected = pagerState.currentPage == index
-
-                                val targetWidth = if (isSelected) {
-                                    when (screen) {
-                                        Screen.Home -> 110.dp
-                                        Screen.Liked -> 104.dp
-                                        Screen.History -> 116.dp
-                                        Screen.Sources -> 118.dp
-                                        else -> 114.dp
-                                    }
-                                } else {
-                                    iconTabWidth
-                                }
-
-                                val itemWidth by animateDpAsState(
-                                    targetValue = targetWidth,
-                                    animationSpec = tween(300),
-                                    label = "itemWidth"
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .height(46.dp)
-                                        .width(itemWidth)
-                                        .selectable(
-                                            selected = isSelected,
-                                            onClick = { selectTab(index) },
-                                            indication = null,
-                                            interactionSource = remember { MutableInteractionSource() }
-                                        ),
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                ) {
-                                    if (isSelected) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(start = 5.dp, end = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(36.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = screen.icon,
-                                                        contentDescription = stringResource(screen.labelRes),
-                                                        modifier = Modifier.size(20.dp),
-                                                        tint = MaterialTheme.colorScheme.onPrimary
-                                                    )
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.width(8.dp))
-
-                                            Text(
-                                                text = stringResource(screen.labelRes),
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 15.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    } else {
-                                        Box(
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = screen.icon,
-                                                contentDescription = stringResource(screen.labelRes),
-                                                modifier = Modifier.size(20.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                BottomTabs(mainScreens, pagerState.currentPage, ::selectTab)
             }
         }
     ) { innerPadding ->
@@ -539,6 +433,63 @@ fun MainScreen(
         }
         }
     }
+    }
+}
+
+/**
+ * Floating tab bar. The open tab shows its name and takes the room it needs; the others share the
+ * rest evenly as plain icons, without tiles of their own, so five tabs don't look crammed.
+ */
+@Composable
+private fun BottomTabs(tabs: List<Screen>, selected: Int, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = colors.surfaceContainerHigh,
+            shape = CircleShape,
+            shadowElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().height(60.dp)
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEachIndexed { index, screen ->
+                    val open = index == selected
+                    val label = stringResource(screen.labelRes)
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .then(if (open) Modifier else Modifier.weight(1f))
+                            .height(44.dp)
+                            .clip(CircleShape)
+                            .background(if (open) colors.primary else Color.Transparent)
+                            .selectable(selected = open, role = Role.Tab, onClick = { onSelect(index) })
+                            .padding(horizontal = if (open) 16.dp else 0.dp)
+                    ) {
+                        Icon(
+                            screen.icon,
+                            // The open tab's name is already there as text.
+                            contentDescription = if (open) null else label,
+                            tint = if (open) colors.onPrimary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (open) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

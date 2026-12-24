@@ -145,6 +145,7 @@ class SourceEditorViewModel @Inject constructor(
             }
             sourceRepository.updateSource(updated)
             sourceRepository.saveSignIn(id, auth)
+            if (!force) sourceRepository.updateSyncStatus(id, SyncStatus.IDLE)
             _smbEdit.update { it.copy(checking = false) }
             onSaved()
             syncCoordinator.syncInBackground(id)

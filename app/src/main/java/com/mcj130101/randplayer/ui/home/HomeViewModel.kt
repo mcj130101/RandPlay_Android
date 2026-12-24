@@ -24,6 +24,8 @@ data class HomeUiState(
     val lastPlayedVideo: VideoEntity? = null,
     /** "Continue watching": videos with a saved resume point. */
     val inProgress: List<VideoEntity> = emptyList(),
+    /** Reasons by source id, for sources that can't play right now. */
+    val unavailable: Map<String, String> = emptyMap(),
     val isLoading: Boolean = true
 )
 
@@ -40,9 +42,10 @@ class HomeViewModel @Inject constructor(
         videoRepository.getVideoCount(),
         sourceRepository.getSourceCount(),
         videoRepository.getLastPlayedVideo(),
-        videoRepository.getInProgressVideos()
-    ) { videoCount, sourceCount, lastPlayed, inProgress ->
-        HomeUiState(videoCount, sourceCount, lastPlayedVideo = lastPlayed, inProgress = inProgress, isLoading = false)
+        videoRepository.getInProgressVideos(),
+        sourceRepository.getUnavailableSources()
+    ) { videoCount, sourceCount, lastPlayed, inProgress, unavailable ->
+        HomeUiState(videoCount, sourceCount, lastPlayedVideo = lastPlayed, inProgress = inProgress, unavailable = unavailable, isLoading = false)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(library, _isRolling) { base, isRolling ->

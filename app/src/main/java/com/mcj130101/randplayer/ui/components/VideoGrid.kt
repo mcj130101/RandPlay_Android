@@ -47,6 +47,7 @@ fun VideoGridCard(
     onLongClick: (() -> Unit)? = null,
     durationMs: Long? = null,
     progress: Float? = null,
+    unavailable: String? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     Column(
@@ -59,6 +60,7 @@ fun VideoGridCard(
             videoId = videoId,
             durationMs = durationMs,
             progress = progress,
+            unavailable = unavailable,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
         )
         Row(verticalAlignment = Alignment.CenterVertically) {

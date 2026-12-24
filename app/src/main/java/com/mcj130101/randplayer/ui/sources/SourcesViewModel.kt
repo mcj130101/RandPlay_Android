@@ -46,20 +46,6 @@ class SourcesViewModel @Inject constructor(
         }
     }
     
-    fun pingSources() {
-        viewModelScope.launch {
-            try {
-                // Fetch the list of sources directly from the repository
-                // instead of using uiState, which might not be initialized yet on app start
-                val sources = sourceRepository.getAllSources().first()
-                sources.forEach { source ->
-                    if (source.enabled) {
-                        syncCoordinator.pingSource(source.id)
-                    }
-                }
-            } catch (e: Exception) {
-                // Handle potential errors fetching sources
-            }
-        }
-    }
+    /** Suspends for as long as the status should be kept current. */
+    suspend fun watchSources() = syncCoordinator.watchSources()
 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 data class VideoHistoryItem(
     val historyId: Long,
     val videoId: String,
+    val sourceId: String,
     val fileName: String,
     val playedAt: Long,
     val folderPath: String,
@@ -33,7 +34,7 @@ interface PlaybackHistoryDao {
     fun getRecentHistory(limit: Int): Flow<List<PlaybackHistoryEntity>>
 
     @Query("""
-        SELECT MAX(h.id) as historyId, v.id as videoId, v.fileName, MAX(h.playedAt) as playedAt, v.folderPath, v.playCount, v.isFavorite, v.durationMs, v.resumePositionMs
+        SELECT MAX(h.id) as historyId, v.id as videoId, v.sourceId, v.fileName, MAX(h.playedAt) as playedAt, v.folderPath, v.playCount, v.isFavorite, v.durationMs, v.resumePositionMs
         FROM playback_history h
         INNER JOIN videos v ON h.videoId = v.id
         GROUP BY v.id

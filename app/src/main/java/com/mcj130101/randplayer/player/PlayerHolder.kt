@@ -1,5 +1,7 @@
 package com.mcj130101.randplayer.player
 
+import android.media.audiofx.LoudnessEnhancer
+import kotlin.math.roundToInt
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -61,6 +63,43 @@ class PlayerHolder @Inject constructor(
     val miniPlayer = MutableStateFlow<MiniPlayerInfo?>(null)
 
     val current: ExoPlayer? get() = player
+
+    /** Player screens that exist right now. They handle the end of a video themselves. */
+    var openScreens = 0
+
+    /** Called when a video ends and no player screen is there to deal with it. */
+    var onEndedWithoutScreen: (() -> Unit)? = null
+
+    /** Sleep timer set to "end of video": nothing plays after the current one. */
+    var stopAtEnd = false
+
+    // ---- Volume boost ----------------------------------------------------------------------------
+
+    private var enhancer: LoudnessEnhancer? = null
+
+    /** 0..1 for up to +10 dB. Lives here so it carries on when the player screen closes. */
+    var volumeBoost = 0f
+        set(value) {
+            field = value
+            applyBoost()
+        }
+
+    private fun applyBoost() {
+        val p = player ?: return
+        if (enhancer == null) {
+            if (volumeBoost <= 0f) return
+            enhancer = runCatching { LoudnessEnhancer(p.audioSessionId) }.getOrNull()
+        }
+        enhancer?.runCatching {
+            setTargetGain((volumeBoost * 1000).roundToInt())
+            enabled = volumeBoost > 0f
+        }
+    }
+
+    private fun releaseEnhancer() {
+        enhancer?.release()
+        enhancer = null
+    }
 
     // ---- Disk cache ------------------------------------------------------------------------------
 
@@ -200,6 +239,15 @@ class PlayerHolder @Inject constructor(
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (!isPlaying) saveProgress(p)
                     }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_ENDED && openScreens == 0) onEndedWithoutScreen?.invoke()
+                    }
+
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        releaseEnhancer()
+                        applyBoost()
+                    }
                 })
                 prefetcher = VideoPrefetcher(
                     player = p,
@@ -222,6 +270,9 @@ class PlayerHolder @Inject constructor(
 
     fun release() {
         player?.let(::saveProgress)
+        releaseEnhancer()
+        volumeBoost = 0f
+        stopAtEnd = false
         miniPlayer.value = null
         previousIds.clear()
         upNext.value = emptyList()

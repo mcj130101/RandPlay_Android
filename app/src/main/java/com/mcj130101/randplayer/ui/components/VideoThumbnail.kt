@@ -1,5 +1,9 @@
 package com.mcj130101.randplayer.ui.components
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +43,7 @@ fun resumeProgress(positionMs: Long, durationMs: Long?): Float? {
 
 /**
  * Video frame thumbnail with a placeholder icon, optional duration badge and resume bar.
+ * [unavailable] dims it and says why the video can't play now, e.g. "Offline".
  * Loaded lazily through Coil (see VideoThumbnailFetcher) and cached on disk.
  */
 @Composable
@@ -46,7 +51,8 @@ fun VideoThumbnail(
     videoId: String,
     modifier: Modifier = Modifier,
     durationMs: Long? = null,
-    progress: Float? = null
+    progress: Float? = null,
+    unavailable: String? = null
 ) {
     val model = remember(videoId) { VideoThumb(videoId) }
     Box(
@@ -58,7 +64,7 @@ fun VideoThumbnail(
             model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().alpha(if (unavailable != null) 0.4f else 1f),
             loading = { Placeholder() },
             error = { Placeholder() }
         )
@@ -73,6 +79,30 @@ fun VideoThumbnail(
                     .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             )
+        }
+        if (unavailable != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .background(MaterialTheme.colorScheme.errorContainer, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.CloudOff, null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(11.dp)
+                )
+                Text(
+                    unavailable,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
         }
         if (progress != null) {
             LinearProgressIndicator(

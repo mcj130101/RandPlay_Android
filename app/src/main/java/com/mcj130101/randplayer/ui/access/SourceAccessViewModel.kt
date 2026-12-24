@@ -121,11 +121,13 @@ class SourceAccessViewModel @Inject constructor(
             }
             result.onSuccess {
                 sourceRepository.saveSignIn(source.id, auth)
+                sourceRepository.updateSyncStatus(source.id, SyncStatus.IDLE)
                 val done = mutableListOf(source.id)
                 if (includeSiblings) state.siblings.forEach { other ->
                     // Same server, but an account may not have access to every share.
                     if (smbBrowser.check(smbContextProvider.rootUrl(other), auth).isSuccess) {
                         sourceRepository.saveSignIn(other.id, auth)
+                        sourceRepository.updateSyncStatus(other.id, SyncStatus.IDLE)
                         done += other.id
                     }
                 }

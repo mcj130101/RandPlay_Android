@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.liked
 
+import com.mcj130101.randplayer.data.repository.SourceRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
@@ -19,6 +20,8 @@ data class LikedUiState(
     /** All liked videos, before search. */
     val total: Int = 0,
     val totalDurationMs: Long = 0,
+    /** Reasons by source id, for sources that can't play right now. */
+    val unavailable: Map<String, String> = emptyMap(),
     val searchQuery: String = "",
     val sortOrder: SortOrder = SortOrder.LAST_PLAYED,
     val isLoading: Boolean = false
@@ -27,6 +30,7 @@ data class LikedUiState(
 @HiltViewModel
 class LikedViewModel @Inject constructor(
     private val videoRepository: VideoRepository,
+    sourceRepository: SourceRepository,
     private val playbackManager: PlaybackManager,
     private val settingsRepository: com.mcj130101.randplayer.data.repository.SettingsRepository
 ) : ViewModel() {
@@ -46,8 +50,9 @@ class LikedViewModel @Inject constructor(
     val uiState: StateFlow<LikedUiState> = combine(
         videoRepository.getFavoriteVideos(),
         _searchQuery,
-        _sortOrder
-    ) { videos, query, sort ->
+        _sortOrder,
+        sourceRepository.getUnavailableSources()
+    ) { videos, query, sort, unavailable ->
         val filtered = if (query.isBlank()) {
             videos
         } else {
@@ -63,6 +68,7 @@ class LikedViewModel @Inject constructor(
 
         LikedUiState(
             videos = sorted,
+            unavailable = unavailable,
             total = videos.size,
             totalDurationMs = videos.sumOf { it.durationMs ?: 0L },
             searchQuery = query,

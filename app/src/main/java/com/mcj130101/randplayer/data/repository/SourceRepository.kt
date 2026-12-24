@@ -1,5 +1,8 @@
 package com.mcj130101.randplayer.data.repository
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.mcj130101.randplayer.data.smb.unavailableLabel
 import com.mcj130101.randplayer.data.local.SecureCredentialStore
 import com.mcj130101.randplayer.data.local.dao.SyncLogDao
 import com.mcj130101.randplayer.data.local.dao.VideoSourceDao
@@ -22,6 +25,11 @@ class SourceRepository @Inject constructor(
     private val credentialStore: Lazy<SecureCredentialStore>
 ) {
     fun getAllSources(): Flow<List<VideoSourceEntity>> = sourceDao.getAllSources()
+
+    /** Sources whose videos can't play right now, by id, with a short reason. */
+    fun getUnavailableSources(): Flow<Map<String, String>> = sourceDao.getAllSources()
+        .map { list -> list.mapNotNull { s -> s.unavailableLabel()?.let { s.id to it } }.toMap() }
+        .distinctUntilChanged()
     
     fun observeSourceById(id: String): Flow<VideoSourceEntity?> = sourceDao.observeSourceById(id)
     

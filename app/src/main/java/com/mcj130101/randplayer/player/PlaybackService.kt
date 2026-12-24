@@ -18,12 +18,14 @@ import javax.inject.Inject
 class PlaybackService : MediaSessionService() {
 
     @Inject lateinit var playerHolder: PlayerHolder
+    @Inject lateinit var autoNext: MiniPlayerAutoNext
 
     private var session: MediaSession? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        autoNext.start()
         val openPlayer = PendingIntent.getActivity(
             this, 0,
             Intent(this, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),

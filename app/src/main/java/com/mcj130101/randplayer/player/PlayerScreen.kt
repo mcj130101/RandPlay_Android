@@ -5,7 +5,6 @@ package com.mcj130101.randplayer.player
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -296,9 +295,9 @@ fun PlayerScreen(
     var interaction by remember { mutableIntStateOf(0) }
     var hideDelay by remember { mutableLongStateOf(HIDE_DELAY_MS) }
     var subtitleScale by remember { mutableFloatStateOf(1f) }
-    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepMinutes by remember { mutableIntStateOf(if (viewModel.stopAtEnd) -1 else 0) }
     var sleepEndsAt by remember { mutableLongStateOf(0L) }
-    var boost by remember { mutableFloatStateOf(0f) } // 0..1 => +0..+100 %
+    var boost by remember { mutableFloatStateOf(viewModel.volumeBoost) } // 0..1 => +0..+100 %
     var seekFlash by remember { mutableStateOf<SeekFlash?>(null) }
     var seekFlashMark by remember { mutableLongStateOf(0L) }
     /** Up / down swipe for next / previous video in progress: signed progress, ±1 = far enough. */
@@ -442,17 +441,7 @@ fun PlayerScreen(
         }
     }
 
-    // Volume boost through LoudnessEnhancer on the player's audio session.
-    val enhancer = remember(player.audioSessionId) {
-        runCatching { LoudnessEnhancer(player.audioSessionId) }.getOrNull()
-    }
-    LaunchedEffect(boost, enhancer) {
-        enhancer?.runCatching {
-            setTargetGain((boost * 1000).roundToInt()) // up to +10 dB
-            enabled = boost > 0f
-        }
-    }
-    DisposableEffect(enhancer) { onDispose { enhancer?.release() } }
+    LaunchedEffect(boost) { viewModel.volumeBoost = boost }
 
     BackHandler(enabled = panel != Panel.NONE || locked || queueOpen) {
         when {

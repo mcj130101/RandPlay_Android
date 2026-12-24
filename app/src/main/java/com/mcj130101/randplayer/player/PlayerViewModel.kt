@@ -287,21 +287,11 @@ class PlayerViewModel @Inject constructor(
             }
         }
 
-        val uri = when (source) {
-            is PlaybackSource.Local -> source.uri
-            is PlaybackSource.Smb -> Uri.parse(source.smbUrl)
-        }
-        val item = MediaItem.Builder()
-            .setUri(uri)
-            .setMediaId(video.id)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(video.fileName).setDisplayTitle(video.fileName).build())
-            .setSubtitleConfigurations(subtitles.orEmpty().map { it.toConfig() })
-            .build()
-
-        val resumeAt = if (adopt) null else video.resumePositionMs.takeIf { settings.resumePlayback && it > 5_000 }
+        val item = source.toMediaItem(subtitles.orEmpty())
+        val resumeAt = if (adopt) null else settings.resumePositionOf(video)
         if (!adopt) {
             // Re-apply per video, so a subtitle picked by hand for one video doesn't stick to the next.
-            applyHideOverlays(settings.hideOverlays)
+            player.setOverlaysHidden(settings.hideOverlays)
             player.setMediaItem(item, resumeAt ?: 0L)
             player.prepare()
             player.playWhenReady = true
@@ -389,7 +379,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** Sleep timer set to "end of video": close instead of playing the next one. */
-    var stopAtEnd = false
+    var stopAtEnd: Boolean by playerHolder::stopAtEnd
+
+    var volumeBoost: Float by playerHolder::volumeBoost
 
     /** @param close invoked when the "close player when video ends" setting applies. */
     fun onPlaybackEnded(close: () -> Unit) {
@@ -423,17 +415,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setHideOverlays(enabled: Boolean) {
-        applyHideOverlays(enabled)
+        player.setOverlaysHidden(enabled)
         viewModelScope.launch { settingsRepository.updateHideOverlays(enabled) }
-    }
-
-    /** Turns off (or back on) every track drawn over the video: subtitles, closed captions,
-     *  forced subtitles and image overlay tracks. Burned-in watermarks aren't tracks and stay. */
-    private fun applyHideOverlays(hide: Boolean) {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, hide)
-            .setTrackTypeDisabled(C.TRACK_TYPE_IMAGE, hide)
-            .build()
     }
 
     /** Settings as stored (the [settings] StateFlow starts with defaults until loaded). */
@@ -469,13 +452,6 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
-
-    private fun FoundSubtitle.toConfig(select: Boolean = false) =
-        MediaItem.SubtitleConfiguration.Builder(uri)
-            .setMimeType(mimeType)
-            .setLabel(label)
-            .setSelectionFlags(if (select) androidx.media3.common.C.SELECTION_FLAG_DEFAULT else 0)
-            .build()
 
     private companion object {
         /** How long playback start may wait for the subtitle lookup. */

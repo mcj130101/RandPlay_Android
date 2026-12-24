@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.data.smb
 
+import com.mcj130101.randplayer.data.local.entity.SyncStatus
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -87,6 +88,21 @@ class SourceAccess @Inject constructor(
             0xC0000072.toInt(), // account disabled
             0xC0000234.toInt()  // account locked out
         )
+    }
+}
+
+/** The last sync or check failed; the dice leaves such sources out. */
+val VideoSourceEntity.isFailing: Boolean
+    get() = lastSyncStatus == SyncStatus.OFFLINE || lastSyncStatus == SyncStatus.ERROR
+
+/** Short reason why this source's videos can't play right now, for labels on thumbnails; null if they can. */
+fun VideoSourceEntity.unavailableLabel(): String? = when {
+    !enabled -> "Source off"
+    !isFailing -> null
+    else -> when (SourceProblem.fromCode(lastSyncError)) {
+        SourceProblem.SIGN_IN -> "Sign in"
+        SourceProblem.LOCAL_NETWORK, SourceProblem.FOLDER -> "No access"
+        null -> if (lastSyncStatus == SyncStatus.OFFLINE) "Offline" else "Unavailable"
     }
 }
 

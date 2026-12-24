@@ -181,6 +181,7 @@ private fun HistoryList(
                         subtitle = subtitle(item, byDay),
                         durationMs = item.durationMs,
                         progress = resumeProgress(item.resumePositionMs, item.durationMs),
+                        unavailable = state.unavailable[item.sourceId],
                         onClick = { onPlay(item) },
                         onLongClick = { onMenu(item) },
                         modifier = Modifier.animateItem()
@@ -204,7 +205,8 @@ private fun HistoryList(
                                 item.videoId,
                                 Modifier.size(width = 108.dp, height = 61.dp),
                                 durationMs = item.durationMs,
-                                progress = resumeProgress(item.resumePositionMs, item.durationMs)
+                                progress = resumeProgress(item.resumePositionMs, item.durationMs),
+                                unavailable = state.unavailable[item.sourceId]
                             )
                         },
                         trailing = {

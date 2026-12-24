@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.history
 
+import com.mcj130101.randplayer.data.repository.SourceRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mcj130101.randplayer.data.local.dao.VideoHistoryItem
@@ -31,6 +32,8 @@ data class HistoryUiState(
     /** Videos in the history before search and filter. */
     val total: Int = 0,
     val filter: HistoryFilter = HistoryFilter.ALL,
+    /** Reasons by source id, for sources that can't play right now. */
+    val unavailable: Map<String, String> = emptyMap(),
     val searchQuery: String = "",
     val sortOrder: HistorySortOrder = HistorySortOrder.RECENT,
     val isLoading: Boolean = false
@@ -39,6 +42,7 @@ data class HistoryUiState(
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val playbackRepository: PlaybackRepository,
+    sourceRepository: SourceRepository,
     private val videoRepository: VideoRepository,
     private val playbackManager: PlaybackManager,
     private val settingsRepository: com.mcj130101.randplayer.data.repository.SettingsRepository
@@ -61,8 +65,9 @@ class HistoryViewModel @Inject constructor(
         playbackRepository.getHistoryItems(HISTORY_LIMIT),
         _searchQuery,
         _sortOrder,
-        _filter
-    ) { items, query, sort, filter ->
+        _filter,
+        sourceRepository.getUnavailableSources()
+    ) { items, query, sort, filter, unavailable ->
         val filtered = items.filter {
             it.fileName.contains(query.trim(), ignoreCase = true) && when (filter) {
                 HistoryFilter.ALL -> true
@@ -81,6 +86,7 @@ class HistoryViewModel @Inject constructor(
             recentItems = sorted,
             total = items.size,
             filter = filter,
+            unavailable = unavailable,
             searchQuery = query,
             sortOrder = sort
         )

@@ -68,6 +68,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        playerHolder.openScreens++
         setPlayerTransitions()
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -279,6 +280,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        playerHolder.openScreens--
         playerHolder.current?.removeListener(listener)
         if (isFinishing && !leavingToMini) {
             val keepPlaying = viewModel.settings.value.backgroundPlayback && playerHolder.current?.isPlaying == true

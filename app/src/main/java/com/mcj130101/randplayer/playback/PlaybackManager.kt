@@ -1,5 +1,7 @@
 package com.mcj130101.randplayer.playback
 
+import com.mcj130101.randplayer.sync.SyncCoordinator
+import com.mcj130101.randplayer.data.smb.isFailing
 import com.mcj130101.randplayer.data.local.entity.PlaybackHistoryEntity
 import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.local.entity.SyncLogEntity
@@ -37,7 +39,8 @@ class PlaybackManager @Inject constructor(
     private val syncScheduler: SyncScheduler,
     private val localPlaybackProvider: LocalPlaybackProvider,
     private val smbPlaybackProvider: SmbPlaybackProvider,
-    private val sourceAccess: SourceAccess
+    private val sourceAccess: SourceAccess,
+    private val syncCoordinator: SyncCoordinator
 ) {
     // SharedFlow (not StateFlow) so playing the same video twice in a row emits twice.
     private val _events = MutableSharedFlow<PlaybackSource>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -56,13 +59,24 @@ class PlaybackManager @Inject constructor(
             ?: return PrepareResult.Failed(PlayError.VIDEO_NOT_FOUND)
         if (!source.enabled) return PrepareResult.Failed(PlayError.SOURCE_DISABLED, source.name)
 
+        if (source.isFailing) {
+            // Ask the server again: details of a video seen before are cached, and would make a
+            // source that is still away look fine.
+            syncCoordinator.check(listOf(source.id))
+            val now = sourceRepository.getSourceById(source.id) ?: source
+            SourceProblem.fromCode(now.lastSyncError)?.let {
+                return accessFailure(AccessRequest(source.id, it, videoId, recordHistory))
+            }
+            if (now.lastSyncStatus == SyncStatus.OFFLINE) return PrepareResult.Failed(PlayError.SOURCE_OFFLINE, source.name)
+        }
+
         val provider: VideoPlaybackProvider =
             if (source.type == SourceType.SMB) smbPlaybackProvider else localPlaybackProvider
 
         return try {
             sourceAccess.requireAccess(source)
             val playbackSource = provider.prepare(video, source)
-            if (source.lastSyncStatus == SyncStatus.OFFLINE || source.lastSyncStatus == SyncStatus.ERROR) {
+            if (source.isFailing) {
                 sourceRepository.updateSyncStatus(source.id, SyncStatus.IDLE)
             }
             if (recordHistory) recordPlay(videoId)
@@ -78,6 +92,7 @@ class PlaybackManager @Inject constructor(
             }
             val errorMsg = e.localizedMessage ?: "Source offline"
             sourceRepository.updateSyncStatus(source.id, SyncStatus.OFFLINE, errorMsg)
+            syncCoordinator.recheckSoon(source.id)
             sourceRepository.addSyncLog(
                 SyncLogEntity(sourceId = source.id, timestamp = System.currentTimeMillis(),
                     isError = true, message = "Playback check failed: $errorMsg")
@@ -117,10 +132,25 @@ class PlaybackManager @Inject constructor(
         if (settings.syncBeforePlayback) syncScheduler.syncNow(settings)
         if (sourceRepository.getSourceCount().first() == 0) return PrepareResult.Failed(PlayError.NO_SOURCES)
 
+        // The dice leaves out sources that failed last time. Look at them again while it rolls.
+        val skipped = sourceRepository.getAllSources().first()
+            .filter { it.enabled && it.isFailing && (settings.diceSourceIds.isEmpty() || it.id in settings.diceSourceIds) }
+            .map { it.id }
+        skipped.forEach { syncCoordinator.checkInBackground(it) }
+        var waited = skipped.isEmpty()
+
         val tried = avoid.toMutableSet()
         var lastFailure: PrepareResult.Failed? = null
-        repeat(5) {
-            val video = picker.pick(settings, tried) ?: return lastFailure ?: nothingToPick(settings.diceSourceIds)
+        var attempts = 0
+        while (attempts < 5) {
+            val video = picker.pick(settings, tried)
+            if (video == null) {
+                if (waited) return lastFailure ?: nothingToPick(settings.diceSourceIds)
+                waited = true
+                syncCoordinator.check(skipped)
+                continue
+            }
+            attempts++
             tried += video.id
             when (val result = preparePlayback(video.id, recordHistory)) {
                 is PrepareResult.Ready -> return result

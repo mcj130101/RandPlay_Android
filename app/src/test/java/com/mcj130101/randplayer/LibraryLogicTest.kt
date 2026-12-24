@@ -4,6 +4,8 @@ import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.local.entity.SyncStatus
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.smb.LocalHosts
+import com.mcj130101.randplayer.data.smb.SourceProblem
+import com.mcj130101.randplayer.data.smb.unavailableLabel
 import com.mcj130101.randplayer.domain.model.AppSettings
 import com.mcj130101.randplayer.sync.SyncPolicy
 import com.mcj130101.randplayer.ui.explorer.ExplorerPaths
@@ -55,6 +57,15 @@ class LibraryLogicTest {
         assertTrue(SyncPolicy().shouldSync(source, settings, now = 106 * hour - 120_000))
         assertFalse(SyncPolicy().shouldSync(source, settings, now = 104 * hour))
         assertFalse(SyncPolicy().shouldSync(source.copy(enabled = false), settings, now = 200 * hour))
+    }
+
+    @Test fun labelsForSourcesThatCannotPlay() {
+        val ok = VideoSourceEntity("1", "s", SourceType.SMB, "nas/x", null, true, true, 0, null, SyncStatus.IDLE, null)
+        assertEquals(null, ok.unavailableLabel())
+        assertEquals(null, ok.copy(lastSyncStatus = SyncStatus.SYNCING).unavailableLabel())
+        assertEquals("Offline", ok.copy(lastSyncStatus = SyncStatus.OFFLINE, lastSyncError = "timeout").unavailableLabel())
+        assertEquals("Sign in", ok.copy(lastSyncStatus = SyncStatus.ERROR, lastSyncError = SourceProblem.SIGN_IN.code).unavailableLabel())
+        assertEquals("Source off", ok.copy(enabled = false, lastSyncStatus = SyncStatus.OFFLINE).unavailableLabel())
     }
 
     @Test fun dayHeadingsAndTotals() {

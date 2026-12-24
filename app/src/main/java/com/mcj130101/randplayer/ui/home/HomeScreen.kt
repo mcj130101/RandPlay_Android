@@ -95,10 +95,12 @@ fun HomeScreen(
                 when {
                     uiState.inProgress.isNotEmpty() -> ContinueWatchingRow(
                         videos = uiState.inProgress,
+                        unavailable = uiState.unavailable,
                         onPlay = { viewModel.playVideo(it.id, recordHistory = false) }
                     )
                     lastPlayed != null -> LastPlayedCard(
                         video = lastPlayed,
+                        unavailable = uiState.unavailable[lastPlayed.sourceId],
                         onPlayClick = { viewModel.playVideo(lastPlayed.id, recordHistory = false) },
                         onFavoriteClick = { viewModel.toggleFavorite(lastPlayed.id, lastPlayed.isFavorite) }
                     )
@@ -143,7 +145,7 @@ private fun FirstSourceHint(onOpenSources: () -> Unit) {
 
 /** Horizontally scrolling thumbnails of unfinished videos, with how much is left. */
 @Composable
-fun ContinueWatchingRow(videos: List<VideoEntity>, onPlay: (VideoEntity) -> Unit) {
+fun ContinueWatchingRow(videos: List<VideoEntity>, unavailable: Map<String, String>, onPlay: (VideoEntity) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text(
             text = "Continue watching",
@@ -165,6 +167,7 @@ fun ContinueWatchingRow(videos: List<VideoEntity>, onPlay: (VideoEntity) -> Unit
                         VideoThumbnail(
                             videoId = video.id,
                             progress = video.resumeProgress(),
+                            unavailable = unavailable[video.sourceId],
                             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         )
                         Icon(
@@ -204,6 +207,7 @@ fun ContinueWatchingRow(videos: List<VideoEntity>, onPlay: (VideoEntity) -> Unit
 @Composable
 fun LastPlayedCard(
     video: VideoEntity,
+    unavailable: String?,
     onPlayClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
@@ -228,7 +232,8 @@ fun LastPlayedCard(
             VideoThumbnail(
                 videoId = video.id,
                 modifier = Modifier.size(width = 96.dp, height = 56.dp),
-                progress = video.resumeProgress()
+                progress = video.resumeProgress(),
+                unavailable = unavailable
             )
 
             Column(modifier = Modifier.weight(1f)) {

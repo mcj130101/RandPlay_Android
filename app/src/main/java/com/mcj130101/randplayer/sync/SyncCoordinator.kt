@@ -1,5 +1,17 @@
 package com.mcj130101.randplayer.sync
 
+import android.net.ConnectivityManager
+import android.net.Network
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -56,6 +68,44 @@ class SyncCoordinator @Inject constructor(
 
     fun syncInBackground(sourceId: String) {
         scope.launch { syncSource(sourceId) }
+    }
+
+    private val checks = HashMap<String, Job>()
+
+    /** Checks whether a source can be reached, joining a check that is already running. */
+    fun checkInBackground(sourceId: String): Job = synchronized(checks) {
+        checks[sourceId]?.takeIf { it.isActive } ?: scope.launch { pingSource(sourceId) }.also { checks[sourceId] = it }
+    }
+
+    /** Checks [sourceIds] side by side; gives up waiting after a few seconds. */
+    suspend fun check(sourceIds: Collection<String>) {
+        withTimeoutOrNull(CHECK_WAIT_MS) { sourceIds.map(::checkInBackground).joinAll() }
+    }
+
+    /** After a failure that may have been a hiccup, so one bad moment doesn't keep the source out of the dice. */
+    fun recheckSoon(sourceId: String) {
+        scope.launch {
+            delay(RECHECK_DELAY_MS)
+            checkInBackground(sourceId)
+        }
+    }
+
+    /** Keeps the status of all sources current while the app is on screen: now, on network changes, and regularly. */
+    suspend fun watchSources() {
+        val networkChanges = callbackFlow {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { trySend(Unit) }
+                override fun onLost(network: Network) { trySend(Unit) }
+            }
+            manager.registerDefaultNetworkCallback(callback)
+            awaitClose { manager.unregisterNetworkCallback(callback) }
+        }
+        val regularly = flow { while (true) { emit(Unit); delay(WATCH_INTERVAL_MS) } }
+        merge(networkChanges, regularly).collectLatest {
+            delay(SETTLE_MS) // several changes in a row when switching networks
+            sourceRepository.getAllSources().first().filter { it.enabled }.forEach { checkInBackground(it.id) }
+        }
     }
 
     suspend fun syncSource(sourceId: String) = withContext(Dispatchers.IO) {
@@ -204,6 +254,10 @@ class SyncCoordinator @Inject constructor(
             .any { msg.contains(it, ignoreCase = true) }
 
     private companion object {
+        const val CHECK_WAIT_MS = 8_000L
+        const val RECHECK_DELAY_MS = 10_000L
+        const val WATCH_INTERVAL_MS = 120_000L
+        const val SETTLE_MS = 700L
         const val TAG = "SyncCoordinator"
         const val BATCH_SIZE = 250
     }
