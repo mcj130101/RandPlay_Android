@@ -4,7 +4,7 @@
 |---|---|
 | App | RandPlayer |
 | Package name | `com.mcj130101.randplayer`. It is permanent once published. |
-| Version | 2.1 (code 13) |
+| Version | 2.1 (code 14) |
 | Android versions | 8.0 (API 26) and newer, targeting API 37 |
 | Languages | English |
 | Price | Free, no ads or purchases |

@@ -118,3 +118,15 @@ Google's metadata policy rejects or limits listings for these:
 - "Plays every format": this isn't true, because playback depends on the device's decoders
 - "Download videos": the app only caches videos from the user's own share
 - Made-up reviews or quotes, repeated keywords, or emojis in the title
+
+## Release notes for version code 14 (500 characters max)
+
+```
+• New look for the file explorer, History and Liked
+• Settings now has its own tab
+• After restoring a backup, network sources ask for your password again instead of failing
+• Videos you can't play right now show why, such as Offline
+• Auto-play next and volume boost keep working in the mini player
+• Undo when you remove a video from History or Liked
+• Fixes for resume positions, automatic sync, the sleep timer and double-tap after rotating
+```
