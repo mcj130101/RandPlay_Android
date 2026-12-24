@@ -1,5 +1,7 @@
 package com.mcj130101.randplayer.ui.history
 
+import com.mcj130101.randplayer.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -283,7 +285,7 @@ fun VideoHistoryCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$dateString • ${item.playCount} plays",
+                    text = "$dateString • " + pluralStringResource(R.plurals.play_count, item.playCount, item.playCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

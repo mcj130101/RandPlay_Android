@@ -1,5 +1,11 @@
 package com.mcj130101.randplayer
 
+import com.mcj130101.randplayer.ui.components.StreamingNotificationDialog
+import com.mcj130101.randplayer.playback.PlaybackSource
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.Manifest
 import androidx.annotation.StringRes
 import android.content.Intent
 import android.net.Uri
@@ -55,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -155,7 +162,8 @@ class MainActivity : ComponentActivity() {
                     MainScreen(
                         playbackManager, playerLauncher, settings,
                         exploreRequest = exploreRequest.value,
-                        onExploreHandled = { exploreRequest.value = null }
+                        onExploreHandled = { exploreRequest.value = null },
+                        onNotificationsAsked = settingsViewModel::markNotificationsAsked
                     )
                     val mini by playerHolder.miniPlayer.collectAsStateWithLifecycle()
                     val player = playerHolder.current
@@ -242,7 +250,8 @@ fun MainScreen(
     playerLauncher: PlayerLauncher,
     appSettings: AppSettings,
     exploreRequest: Pair<String, String>? = null,
-    onExploreHandled: () -> Unit = {}
+    onExploreHandled: () -> Unit = {},
+    onNotificationsAsked: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     LaunchedEffect(exploreRequest) {
@@ -266,11 +275,36 @@ fun MainScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val currentSettings by rememberUpdatedState(appSettings)
 
+    // A network video waiting for the answer about notifications. It plays whatever the answer is.
+    var waitingForNotifications by remember { mutableStateOf<PlaybackSource?>(null) }
+    fun startWaiting() {
+        val source = waitingForNotifications ?: return
+        waitingForNotifications = null
+        scope.launch {
+            val error = playerLauncher.launch(context, source, currentSettings)
+            if (error != null) snackbarHostState.showSnackbar(context.playErrorMessage(error))
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { startWaiting() }
+    if (waitingForNotifications != null) StreamingNotificationDialog(
+        onContinue = {
+            onNotificationsAsked()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else startWaiting()
+        },
+        onSkip = { onNotificationsAsked(); startWaiting() }
+    )
+
     // One-shot playback events (SharedFlow: the same video twice in a row still plays twice).
     LaunchedEffect(playbackManager, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch {
                 playbackManager.events.collect { source ->
+                    if (playerLauncher.shouldAskForNotifications(source, currentSettings)) {
+                        waitingForNotifications = source
+                        return@collect
+                    }
                     val error = playerLauncher.launch(context, source, currentSettings)
                     if (error != null) snackbarHostState.showSnackbar(context.playErrorMessage(error))
                 }

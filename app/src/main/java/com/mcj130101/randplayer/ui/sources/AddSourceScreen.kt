@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.sources
 
+import com.mcj130101.randplayer.util.SourceLocation
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -250,7 +251,7 @@ fun LocalSourceForm(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (uriString.isEmpty()) "Tap to select directory" else uriString.substringAfterLast('%').substringAfterLast(':'),
+                                text = if (uriString.isEmpty()) "Tap to select directory" else SourceLocation.readable(uriString),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1

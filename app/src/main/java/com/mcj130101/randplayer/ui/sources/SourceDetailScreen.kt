@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.sources
 
+import com.mcj130101.randplayer.util.SourceLocation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -264,7 +265,7 @@ fun SourceDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = source.location,
+                        text = SourceLocation.readable(source.location),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         softWrap = true

@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.playback
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Parcelable
 import android.webkit.MimeTypeMap
+import androidx.core.content.ContextCompat
 import com.mcj130101.randplayer.R
 import com.mcj130101.randplayer.data.local.SecureCredentialStore
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
@@ -73,6 +75,18 @@ class PlayerLauncher @Inject constructor(
         }
     }
 
+    /**
+     * True when [source] will be streamed to another player app and its notification, with the Stop button,
+     * would stay hidden because Android's notification permission was neither given nor asked for yet.
+     */
+    fun shouldAskForNotifications(source: PlaybackSource, settings: AppSettings): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            source is PlaybackSource.Smb &&
+            settings.playerSelectionMode != PlayerSelectionMode.BUILT_IN &&
+            settings.secureStreaming &&
+            !settings.notificationsAsked &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
     fun builtInIntent(context: Context, videoId: String): Intent =
         Intent(context, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, videoId)
@@ -84,9 +98,11 @@ class PlayerLauncher @Inject constructor(
             is PlaybackSource.Local -> source.uri to (appContext.contentResolver.getType(source.uri) ?: mimeFor(title))
             is PlaybackSource.Smb -> {
                 val url = if (settings.secureStreaming) {
-                    val ctx = smbContextProvider.contextForSource(source.source)
                     StreamingService.start(appContext)
-                    streamServer.register(source.smbUrl, ctx, title)
+                    // Setting up the connection looks up this device's own address, which Android forbids on the main thread.
+                    withContext(Dispatchers.IO) {
+                        streamServer.register(source.smbUrl, smbContextProvider.contextForSource(source.source), title)
+                    }
                 } else {
                     smbUrlWithCredentials(source)
                 }

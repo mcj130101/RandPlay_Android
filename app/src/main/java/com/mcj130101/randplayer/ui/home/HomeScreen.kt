@@ -1,5 +1,7 @@
 package com.mcj130101.randplayer.ui.home
 
+import com.mcj130101.randplayer.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
@@ -254,7 +256,7 @@ fun LastPlayedCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Played ${video.playCount} times",
+                    text = pluralStringResource(R.plurals.played_times, video.playCount, video.playCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

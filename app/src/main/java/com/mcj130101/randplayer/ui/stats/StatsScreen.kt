@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.stats
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +130,7 @@ fun StatsScreen(viewModel: StatsViewModel, onNavigateBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Text(v.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(
-                        stringResource(R.string.stats_play_count, v.playCount),
+                        pluralStringResource(R.plurals.play_count, v.playCount, v.playCount),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )

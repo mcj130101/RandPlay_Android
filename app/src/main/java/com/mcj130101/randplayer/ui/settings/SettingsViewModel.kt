@@ -76,6 +76,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setPlayerSelectionMode(mode: PlayerSelectionMode) = update { updatePlayerSelectionMode(mode) }
     fun setSecureStreaming(enabled: Boolean) = update { updateSecureStreaming(enabled) }
+    fun markNotificationsAsked() = update { markNotificationsAsked() }
     fun setResumePlayback(enabled: Boolean) = update { updateResumePlayback(enabled) }
     fun setAutoPlayNext(enabled: Boolean) = update { updateAutoPlayNext(enabled) }
     fun setClosePlayerOnEnd(enabled: Boolean) = update { updateClosePlayerOnEnd(enabled) }

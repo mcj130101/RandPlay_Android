@@ -42,6 +42,7 @@ class SettingsRepository @Inject constructor(
         val PREFERRED_PLAYER = stringPreferencesKey("preferred_player")
         val PLAYER_SELECTION_MODE = stringPreferencesKey("player_selection_mode")
         val SECURE_STREAMING = booleanPreferencesKey("secure_streaming")
+        val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
         val RESUME_PLAYBACK = booleanPreferencesKey("resume_playback")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_random")
         val CLOSE_PLAYER_ON_END = booleanPreferencesKey("close_player_on_end")
@@ -93,6 +94,7 @@ class SettingsRepository @Inject constructor(
                 preferredPlayerPackage = p[Keys.PREFERRED_PLAYER],
                 playerSelectionMode = enumOr(p[Keys.PLAYER_SELECTION_MODE], d.playerSelectionMode),
                 secureStreaming = p[Keys.SECURE_STREAMING] ?: d.secureStreaming,
+                notificationsAsked = p[Keys.NOTIFICATIONS_ASKED] ?: d.notificationsAsked,
                 resumePlayback = p[Keys.RESUME_PLAYBACK] ?: d.resumePlayback,
                 autoPlayNextRandom = p[Keys.AUTO_PLAY_NEXT] ?: d.autoPlayNextRandom,
                 closePlayerOnEnd = p[Keys.CLOSE_PLAYER_ON_END] ?: d.closePlayerOnEnd,
@@ -139,6 +141,7 @@ class SettingsRepository @Inject constructor(
     suspend fun updateSupportedExtensions(extensions: List<String>) = set(Keys.SUPPORTED_EXTENSIONS, extensions.toSet())
     suspend fun updatePreferredPlayer(packageName: String?) = set(Keys.PREFERRED_PLAYER, packageName)
     suspend fun updatePlayerSelectionMode(mode: PlayerSelectionMode) = set(Keys.PLAYER_SELECTION_MODE, mode.name)
+    suspend fun markNotificationsAsked() = set(Keys.NOTIFICATIONS_ASKED, true)
     suspend fun updateSecureStreaming(enabled: Boolean) = set(Keys.SECURE_STREAMING, enabled)
     suspend fun updateResumePlayback(enabled: Boolean) = set(Keys.RESUME_PLAYBACK, enabled)
     suspend fun updateAutoPlayNext(enabled: Boolean) = set(Keys.AUTO_PLAY_NEXT, enabled)

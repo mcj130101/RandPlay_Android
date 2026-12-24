@@ -46,6 +46,8 @@ data class AppSettings(
     /** Stream SMB videos to external players through a local proxy instead of an smb:// URL
      *  with the password embedded in it. */
     val secureStreaming: Boolean = true,
+    /** The reason for the streaming notification was shown once; it is never shown again. */
+    val notificationsAsked: Boolean = false,
     val resumePlayback: Boolean = true,
     val autoPlayNextRandom: Boolean = false,
     /** Built-in player: close and return to the previous screen when a video ends. */

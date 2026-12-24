@@ -4,8 +4,9 @@ Play Console: **Monitor and improve > Policy and programs > App content**. You m
 
 | Section | Answer |
 |---|---|
-| Privacy policy | The public HTTPS address of your policy page |
+| Privacy policy | `https://profile-mcj130101.vercel.app/privacy/randplayer` |
 | Ads | No, the app does not contain ads |
+| Advertising ID | No. The release has neither the `AD_ID` permission nor code that reads the ID |
 | App access | All functionality is available without special access |
 | Target audience | 18 and over is the simplest choice. Add 13 to 17 only if you want to. Do not select under 13, which brings in the Families policy. |
 | News, health, financial or government app | No |
@@ -51,16 +52,9 @@ Fill in the IARC questionnaire with your support email. Suggested answers:
 
 Record this in about 30 seconds: open RandPlayer, turn on Background playback, start a video, press Home, pull down the notification shade and use the pause and play controls.
 
-### Data sync: only if you keep the permission
+### Data sync: nothing to declare
 
-`01-fix-before-upload.md` explains why removing it is better.
-
-| Field | Text to paste |
-|---|---|
-| Use case | Network transfer: upload or download |
-| Description | When the user starts a library sync, the app reads the file list of the folders and network shares the user added. A notification shows while it runs on older Android versions. |
-| If deferred or interrupted | The library would be out of date and new videos would not be available to play. |
-| Video | Show the user starting a sync themselves |
+Version code 13 removed that permission. If Play Console still asks, an older bundle is active on some track.
 
 ## Permissions in the release build
 
@@ -71,8 +65,7 @@ None of these is on the short list, such as SMS and call log, that Google names 
 | INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE | Reach SMB shares and check the connection |
 | NEARBY_WIFI_DEVICES (marked never for location), ACCESS_LOCAL_NETWORK | Find and connect to shares on the local network |
 | FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK | Playback and streaming |
-| FOREGROUND_SERVICE_DATA_SYNC | Library sync on older Android versions |
-| POST_NOTIFICATIONS | Sync and streaming notifications |
+| POST_NOTIFICATIONS | Streaming notification with a Stop button. Asked once, when it is first needed |
 | WAKE_LOCK, RECEIVE_BOOT_COMPLETED | Keep playing, and restore the sync schedule after a restart |
 
 NEARBY_WIFI_DEVICES and ACCESS_LOCAL_NETWORK are asked for only on the network share screen.

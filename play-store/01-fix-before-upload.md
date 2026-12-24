@@ -11,31 +11,25 @@
 
 If you change the policy, update both `privacy-policy/index.html` and `privacy_policy_sections` in `strings.xml`.
 
-## Strongly recommended
+## Done in version code 12
 
-### Remove the data sync foreground service permission
-The app declares `FOREGROUND_SERVICE_DATA_SYNC`, which adds a second Play declaration and demo video. The code only uses that service for quick syncs on Android 11 and older, where the permission does not exist.
-Removing the permission **and** the `dataSync` service type should avoid the extra declaration. Test a sync on Android 11 or older and on a current version afterwards. If you keep it, use the answer in `03-app-content-answers.md`.
+The privacy policy in the app links to the published page.
 
-### Ask for the notification permission
-`POST_NOTIFICATIONS` is declared, but the app never asks for it. On Android 13 and newer, the "Streaming to video player" notification and its Stop button therefore stay out of the notification shade unless the user turns notifications on. Ask when the user first streams to another player app, with a short reason.
+## Done in version code 13
 
-### Add an open source licences screen
-The app includes third-party libraries whose licences require notices, and it shows none. Check in particular:
-
-| Library | Licence |
+| Fix | What changed |
 |---|---|
-| jcifs-ng | LGPL 2.1. It has conditions beyond a notice, so read it before release. |
-| Bouncy Castle | Bouncy Castle Licence (MIT style) |
-| AndroidX, Media3, Hilt, Coil | Apache 2.0 |
+| Data sync foreground service | Permission and service type are gone, so Play needs no second declaration or video. Android 11 and older still sync with a short notification; newer versions never used it. |
+| Notification permission | Asked once, with the reason, when a network video first goes to another player app from inside RandPlayer. The video plays whatever the answer is. A roll from the widget, tile or shortcut doesn't ask. |
+| Open source licences | Settings > About > Open source licences. The text is in `app/src/main/assets/licences.txt`; add to it when you add a library. |
+| Folder names | Sources, the source page, the Add Source sheet and scan messages show `Internal storage/Movies/Landscapes` instead of the raw address. |
+| Singular counts | "1 play" and "Played once". |
 
-### Decide about Android backup
-Cloud backup is on, so watch history, the library and server addresses can be saved to the user's own Google account. Passwords are excluded. This is allowed and the privacy policy says so. If you would rather keep history on the device, exclude the database in `backup_rules.xml` and `data_extraction_rules.xml`, then update the policy.
+### Decided: Android backup stays on
+It lets people keep their likes and history on a new phone. Passwords are excluded, and the published privacy policy says so. To turn it off later, exclude the database in `backup_rules.xml` and `data_extraction_rules.xml` and change the policy in all three places.
 
-### Small polish that reviewers and users will notice
-- The Sources list shows raw addresses such as `content://com.android.externalstorage...`. Show a readable folder path instead.
-- The Add Source sheet shows a selected folder as `2FLandscapes`. The path needs decoding.
-- "1 plays" and "Played 1 times" should be singular.
+### jcifs-ng and the LGPL
+Its licence asks that people can swap the library for their own version. The licences screen names the library, includes the licence and links to this app's source on GitHub. **Keep that repository public and push the code of every version you publish.** If you want closed source later, replace jcifs-ng or get legal advice first.
 
 ## Already in good shape
 

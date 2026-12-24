@@ -1,8 +1,6 @@
 package com.mcj130101.randplayer.sync
 
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -40,7 +38,7 @@ class VideoSyncWorker @AssistedInject constructor(
         return Result.success()
     }
 
-    /** Needed for expedited work on Android < 12. */
+    /** Needed for expedited work on Android < 12, where a foreground service needs no type. Newer versions never call this. */
     override suspend fun getForegroundInfo(): ForegroundInfo {
         Notifications.ensureChannels(applicationContext)
         val notification = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_SYNC)
@@ -48,11 +46,7 @@ class VideoSyncWorker @AssistedInject constructor(
             .setContentTitle(applicationContext.getString(R.string.notif_syncing))
             .setOngoing(true)
             .build()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(Notifications.ID_SYNC, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(Notifications.ID_SYNC, notification)
-        }
+        return ForegroundInfo(Notifications.ID_SYNC, notification)
     }
 
     companion object {

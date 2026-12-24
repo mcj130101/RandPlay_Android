@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.data.scanner
 
+import com.mcj130101.randplayer.util.SourceLocation
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -43,7 +44,7 @@ class LocalVideoScanner @Inject constructor(
         val rootDocId = try {
             DocumentsContract.getTreeDocumentId(treeUri)
         } catch (e: Exception) {
-            emit(ScanEvent.Error("Could not access local folder: ${source.location}"))
+            emit(ScanEvent.Error("Could not access local folder: ${SourceLocation.readable(source.location)}"))
             return@flow
         }
 
@@ -66,7 +67,7 @@ class LocalVideoScanner @Inject constructor(
             }
             if (cursor == null) {
                 if (isRoot) {
-                    emit(ScanEvent.Error("Could not access local folder: ${source.location}"))
+                    emit(ScanEvent.Error("Could not access local folder: ${SourceLocation.readable(source.location)}"))
                     return@flow
                 }
                 complete = false

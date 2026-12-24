@@ -1,5 +1,7 @@
 package com.mcj130101.randplayer.ui.liked
 
+import com.mcj130101.randplayer.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -160,7 +162,7 @@ fun LikedScreen(viewModel: LikedViewModel) {
                     VideoGridCard(
                         videoId = video.id,
                         title = video.fileName,
-                        subtitle = "${video.playCount} plays",
+                        subtitle = pluralStringResource(R.plurals.play_count, video.playCount, video.playCount),
                         isFavorite = video.isFavorite,
                         durationMs = video.durationMs,
                         progress = video.resumeProgress(),
@@ -266,7 +268,7 @@ fun LikedVideoItem(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (video.folderPath.isEmpty()) "${video.playCount} plays" else "${video.playCount} plays • ${video.folderPath}",
+                    text = pluralStringResource(R.plurals.play_count, video.playCount, video.playCount) + if (video.folderPath.isEmpty()) "" else " • ${video.folderPath}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -237,8 +237,18 @@
         <item>Make it yours|Light, dark and AMOLED themes, accent colours, external player support and backup/restore</item>
     </string-array>
 
+    <string name="licences">Open source licences</string>
+    <string name="licences_desc">The libraries RandPlayer is built on</string>
+    <string name="licences_failed">The licence texts could not be read: %1$s</string>
+    <string name="notif_reason_title">Keep streaming under control</string>
+    <string name="notif_reason_text">RandPlayer keeps this video streaming to your player app and shows a notification with a Stop button while it does. Android asks whether that notification may appear. The video plays either way.</string>
+    <string name="notif_reason_continue">Continue</string>
+    <string name="notif_reason_skip">Not now</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_policy_desc">What the app stores and what leaves your device</string>
+    <string name="privacy_policy_url" translatable="false">https://profile-mcj130101.vercel.app/privacy/randplayer</string>
+    <string name="privacy_policy_online">Read online</string>
+    <string name="privacy_policy_no_browser">No browser here can open the page. The address is %1$s</string>
     <!-- Title|text. Keep in step with play-store/privacy-policy/index.html -->
     <string-array name="privacy_policy_sections">
         <item>In short|RandPlayer plays videos that you already have on your device or on your own network. It has no accounts, ads, analytics or tracking. The developer does not run a server for the app and does not receive your data.</item>
@@ -248,7 +258,7 @@
         <item>Permissions|You choose which folders the app can reach. Network, local network and nearby Wi-Fi devices access is used to find and stream from shares, not to work out your location. Notifications and foreground services keep playback, streaming and sync running. The app can keep the device awake during playback and restores the sync schedule after a restart. Play on shake reads the motion sensor and does not store the readings.</item>
         <item>Deleting your data|You can clear watch history, scan logs and the video cache in the app. Removing a source also removes its indexed videos and saved sign-in details. Clearing the app\'s storage or uninstalling it removes all its data from the device. Delete backup files and any Android backup separately.</item>
         <item>Children|RandPlayer is not directed at children, and it does not knowingly collect information from anyone.</item>
-        <item>Changes and contact|Changes to this policy are published in the app and on its Google Play page. For questions, write to the support email shown there.</item>
+        <item>Changes and contact|Changes to this policy are published in the app and on its web page. For questions, write to mcj130101@gmail.com.</item>
     </string-array>
 
     <!-- Stats -->
@@ -260,6 +270,13 @@
     <string name="stats_plays">Plays</string>
     <string name="stats_last_30_days">Plays · last 30 days</string>
     <string name="stats_most_played">Most played</string>
-    <string name="stats_play_count">%1$d plays</string>
+    <plurals name="play_count">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="played_times">
+        <item quantity="one">Played once</item>
+        <item quantity="other">Played %1$d times</item>
+    </plurals>
     <string name="stats_by_source">Videos per source</string>
 </resources>

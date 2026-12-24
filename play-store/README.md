@@ -6,7 +6,7 @@ Start here. Google's rules were checked on 24 December 2026. They change, so fol
 
 | File | Use it for |
 |---|---|
-| `01-fix-before-upload.md` | Fixes already made, and recommended ones |
+| `01-fix-before-upload.md` | Fixes made before the first upload, and what to keep in mind |
 | `02-store-listing.md` | Name, descriptions and release notes to paste |
 | `03-app-content-answers.md` | Data safety, content rating and permission answers |
 | `04-testing-and-release.md` | The 12-tester rule, tester message and launch |
@@ -22,13 +22,13 @@ Start here. Google's rules were checked on 24 December 2026. They change, so fol
 - [ ] Choose personal or organisation carefully. For a personal account, Google shows your **legal name, country and developer email** publicly. If you later earn money from apps, it shows your full address.
 
 ### 2. Publish the privacy policy
-- [ ] Fill in `[DEVELOPER NAME]`, `[CONTACT EMAIL]` and `[DATE]` in `privacy-policy/index.html`.
-- [ ] Host it at a public HTTPS address, for example with GitHub Pages in a separate public repository. It can't be a PDF or need a login.
+- [x] Published at <https://profile-mcj130101.vercel.app/privacy/randplayer>. The app links to it under Settings > About > Privacy policy.
 - [ ] Open the address in a private browser window to check it.
 
 ### 3. Prepare the app
-- [x] The required fixes are done in version code 11.
-- [ ] Consider the "Strongly recommended" items in `01-fix-before-upload.md`.
+- [x] The required fixes are done in version code 11; version code 12 adds the link to the privacy page.
+- [x] The recommended fixes are done in version code 13.
+- [ ] Push the code to GitHub before you publish: the licences screen links to it (see `01-fix-before-upload.md`).
 - [ ] If you change the app, raise `versionCode` in `app/build.gradle.kts` and run `./gradlew :app:bundleRelease` again.
 - [ ] Back up the keystore and its passwords in two places.
 

@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.settings
 
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.foundation.BorderStroke
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -122,6 +123,7 @@ fun SettingsScreen(
     var showSourcePicker by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showPrivacyPolicy by remember { mutableStateOf(false) }
+    var showLicences by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -463,6 +465,13 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.privacy_policy_desc),
                     onClick = { showPrivacyPolicy = true }
                 )
+                Divider()
+                SettingActionRow(
+                    icon = Icons.Outlined.Description,
+                    title = stringResource(R.string.licences),
+                    subtitle = stringResource(R.string.licences_desc),
+                    onClick = { showLicences = true }
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -470,6 +479,7 @@ fun SettingsScreen(
     }
 
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
+    if (showLicences) LicencesDialog(onDismiss = { showLicences = false })
     if (showPrivacyPolicy) PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
 
     if (showPlayerPicker) {

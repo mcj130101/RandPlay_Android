@@ -1,5 +1,6 @@
 package com.mcj130101.randplayer.ui.sources
 
+import com.mcj130101.randplayer.util.SourceLocation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -446,7 +447,7 @@ fun SourceItem(
                         maxLines = 1
                     )
                     Text(
-                        text = source.location,
+                        text = SourceLocation.readable(source.location),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1

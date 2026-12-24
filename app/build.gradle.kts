@@ -19,7 +19,7 @@ android {
         applicationId = "com.mcj130101.randplayer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
+        versionCode = 13
         versionName = "2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
