@@ -2,6 +2,12 @@ package com.mcj130101.randplayer.ui.home
 
 import com.mcj130101.randplayer.R
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,8 +30,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -33,20 +37,17 @@ import androidx.compose.material.icons.filled.Source
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +55,10 @@ import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import com.mcj130101.randplayer.ui.components.DiceButton
 import com.mcj130101.randplayer.ui.components.ShakeDetector
 import com.mcj130101.randplayer.ui.components.VideoThumbnail
-import com.mcj130101.randplayer.ui.components.playErrorMessage
+import com.mcj130101.randplayer.ui.components.CompactIconButton
+import com.mcj130101.randplayer.ui.components.LikeButton
+import com.mcj130101.randplayer.ui.components.ScreenHeader
+import com.mcj130101.randplayer.ui.components.videoTitle
 import com.mcj130101.randplayer.ui.components.resumeProgress
 import com.mcj130101.randplayer.ui.settings.SettingsViewModel
 
@@ -63,92 +67,77 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     settingsViewModel: SettingsViewModel,
     onNavigateToSettings: () -> Unit,
-    onOpenStats: () -> Unit = {}
+    onOpenStats: () -> Unit = {},
+    onOpenSources: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settingState by settingsViewModel.settings.collectAsStateWithLifecycle()
 
-    val context = LocalContext.current
-    LaunchedEffect(uiState.error) {
-        uiState.error?.let { err ->
-            Toast.makeText(context, context.playErrorMessage(err), Toast.LENGTH_LONG).show()
-            viewModel.clearError()
-        }
-    }
-
-    if (settingState.playOnShakeEnabled){
+    if (settingState.playOnShakeEnabled) {
         ShakeDetector(onShake = { viewModel.rollDice() })
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                Text(
-                    text = "RandPlayer",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                
-                Text(
-                    text = "Discover your next watch",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onNavigateToSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onBackground)
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
+        // Outside the spaced area below, so it stays at the top whatever else is on the page.
+        ScreenHeader(stringResource(R.string.app_name), "Discover your next watch") {
+            CompactIconButton(Icons.Default.Settings, stringResource(R.string.settings), onClick = onNavigateToSettings)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                // Fills the page when there is room, scrolls when there isn't (landscape, large fonts).
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly
+            ) {
+                DiceButton(isRolling = uiState.isRolling, onClick = { viewModel.rollDice() })
+
+                val lastPlayed = uiState.lastPlayedVideo
+                when {
+                    uiState.inProgress.isNotEmpty() -> ContinueWatchingRow(
+                        videos = uiState.inProgress,
+                        onPlay = { viewModel.playVideo(it.id, recordHistory = false) }
+                    )
+                    lastPlayed != null -> LastPlayedCard(
+                        video = lastPlayed,
+                        onPlayClick = { viewModel.playVideo(lastPlayed.id, recordHistory = false) },
+                        onFavoriteClick = { viewModel.toggleFavorite(lastPlayed.id, lastPlayed.isFavorite) }
+                    )
+                    !uiState.isLoading && uiState.sourceCount == 0 -> FirstSourceHint(onOpenSources)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StatCard(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenStats),
+                        label = "Videos",
+                        value = uiState.videoCount.toString(),
+                        icon = Icons.Default.Movie,
+                    )
+                    StatCard(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenSources),
+                        label = "Sources",
+                        value = uiState.sourceCount.toString(),
+                        icon = Icons.Default.Source,
+                    )
+                }
             }
         }
+    }
+}
 
-        DiceButton(
-            isRolling = uiState.isRolling,
-            onClick = { viewModel.rollDice() },
+@Composable
+private fun FirstSourceHint(onOpenSources: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 12.dp)) {
+        Text(
+            "Add a phone folder or a network share, and the dice will pick from it.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
-
-        if (uiState.inProgress.isNotEmpty()) {
-            ContinueWatchingRow(
-                videos = uiState.inProgress,
-                onPlay = { viewModel.playVideo(it.id, recordHistory = false) }
-            )
-        } else uiState.lastPlayedVideo?.let { video ->
-            LastPlayedCard(
-                video = video,
-                onPlayClick = { viewModel.playVideo(video.id, recordHistory = false) },
-                onFavoriteClick = { viewModel.toggleFavorite(video.id, video.isFavorite) }
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            StatCard(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = onOpenStats),
-                label = "Videos",
-                value = uiState.videoCount.toString(),
-                icon = Icons.Default.Movie,
-            )
-            StatCard(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(onClick = onOpenStats),
-                label = "Sources",
-                value = uiState.sourceCount.toString(),
-                icon = Icons.Default.Source,
-            )
-        }
+        Spacer(Modifier.height(10.dp))
+        FilledTonalButton(onClick = onOpenSources) { Text("Add a source") }
     }
 }
 
@@ -190,7 +179,7 @@ fun ContinueWatchingRow(videos: List<VideoEntity>, onPlay: (VideoEntity) -> Unit
                         )
                     }
                     Text(
-                        text = video.fileName,
+                        text = videoTitle(video.fileName),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -222,16 +211,16 @@ fun LastPlayedCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onPlayClick),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
         ),
     ) {
         Row(
             modifier = Modifier
-                .padding(20.dp)
+                .padding(16.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -249,10 +238,11 @@ fun LastPlayedCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = video.fileName,
+                    text = videoTitle(video.fileName),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -262,13 +252,7 @@ fun LastPlayedCard(
                 )
             }
 
-            IconButton(onClick = onFavoriteClick) {
-                Icon(
-                    imageVector = if (video.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = if (video.isFavorite) Color.Red else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            LikeButton(video.isFavorite, onFavoriteClick)
         }
     }
 }
@@ -283,7 +267,7 @@ fun StatCard(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         tonalElevation = 2.dp,
     ) {
         Column(

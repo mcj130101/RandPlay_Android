@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.Cache
@@ -19,8 +20,12 @@ import com.mcj130101.randplayer.data.smb.SmbContextProvider
 import com.mcj130101.randplayer.data.smb.SmbReadAhead
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mcj130101.randplayer.data.local.entity.VideoEntity
+import com.mcj130101.randplayer.data.repository.VideoRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -34,8 +39,11 @@ import javax.inject.Singleton
 @Singleton
 class PlayerHolder @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val smbContextProvider: SmbContextProvider
+    private val smbContextProvider: SmbContextProvider,
+    private val videoRepository: VideoRepository
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** When true, software decoders are tried before hardware ones (takes effect on re-prepare). */
     @Volatile var preferSoftwareDecoding = false
 
@@ -62,6 +70,8 @@ class PlayerHolder @Inject constructor(
     private val evictor = AdjustableLruEvictor(cacheLimitBytes)
     @Volatile private var cacheInstance: SimpleCache? = null
 
+    private val cacheFolder = File(context.cacheDir, "video-cache")
+
     @Volatile private var prefetchEnabled = false
     private var prefetcher: VideoPrefetcher? = null
 
@@ -72,7 +82,7 @@ class PlayerHolder @Inject constructor(
      */
     private fun cache(): SimpleCache = cacheInstance ?: synchronized(this) {
         cacheInstance ?: SimpleCache(
-            File(context.cacheDir, "video-cache"), evictor, StandaloneDatabaseProvider(context)
+            cacheFolder, evictor, StandaloneDatabaseProvider(context)
         ).also { cacheInstance = it }
     }
 
@@ -119,11 +129,17 @@ class PlayerHolder @Inject constructor(
         if (bytes == cacheLimitBytes) return
         cacheLimitBytes = bytes
         evictor.maxBytes = bytes + prefetchAllowance
-        val c = cacheInstance ?: return
-        withContext(Dispatchers.IO) { if (bytes == 0L && !prefetchEnabled) clear(c) else evictor.trim(c) }
+        withContext(Dispatchers.IO) {
+            val c = existingCache() ?: return@withContext
+            if (bytes == 0L && !prefetchEnabled) clear(c) else evictor.trim(c)
+        }
     }
 
-    suspend fun clearCache() = withContext(Dispatchers.IO) { cacheInstance?.let(::clear) ; Unit }
+    suspend fun clearCache() = withContext(Dispatchers.IO) { existingCache()?.let(::clear); Unit }
+
+    /** The cache if it holds anything, including files left by an earlier run of the app. */
+    private fun existingCache(): SimpleCache? =
+        cacheInstance ?: if (cacheFolder.walk().any { it.extension == "exo" }) cache() else null
 
     /** Disk space used by the cache, in bytes (0 if it was never opened). */
     fun cacheUsedBytes(): Long = cacheInstance?.cacheSpace ?: 0L
@@ -180,6 +196,11 @@ class PlayerHolder @Inject constructor(
             .build()
             .also { p ->
                 p.addAnalyticsListener(PlaybackStats)
+                p.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (!isPlaying) saveProgress(p)
+                    }
+                })
                 prefetcher = VideoPrefetcher(
                     player = p,
                     cache = ::cache,
@@ -190,7 +211,17 @@ class PlayerHolder @Inject constructor(
             }
     }
 
+    /** Keeps the resume position up to date without the player screen: mini player, notification, background. */
+    private fun saveProgress(p: ExoPlayer) {
+        val id = p.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() } ?: return
+        val duration = p.duration.takeIf { it > 0 } ?: return
+        val position = p.currentPosition
+        val resumeAt = if (position > duration - 15_000) 0 else position
+        scope.launch { videoRepository.updatePlaybackPosition(id, resumeAt, duration) }
+    }
+
     fun release() {
+        player?.let(::saveProgress)
         miniPlayer.value = null
         previousIds.clear()
         upNext.value = emptyList()

@@ -33,6 +33,8 @@ class VideoRepository @Inject constructor(
 
     suspend fun deleteStale(sourceId: String, scanStartedAt: Long): Int = videoDao.deleteStale(sourceId, scanStartedAt)
 
+    suspend fun deleteVideo(id: String) = videoDao.deleteVideo(id)
+
     suspend fun setFavorite(id: String, isFavorite: Boolean) = videoDao.setFavorite(id, isFavorite)
 
     suspend fun setExcluded(id: String, isExcluded: Boolean) = videoDao.setExcluded(id, isExcluded)

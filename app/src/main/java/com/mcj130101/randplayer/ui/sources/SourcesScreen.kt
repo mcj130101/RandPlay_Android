@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,21 +35,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,11 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.mcj130101.randplayer.data.smb.SourceProblem
+import com.mcj130101.randplayer.ui.components.CompactIconButton
+import com.mcj130101.randplayer.ui.components.EmptyState
+import com.mcj130101.randplayer.ui.components.ScreenHeader
+import com.mcj130101.randplayer.ui.components.StatusPill
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,18 +98,6 @@ fun SourcesScreen(
     val addEditSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showFabMenu) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showFabMenu = false }
-            )
-        }
-
         Scaffold(
             containerColor = Color.Transparent,
             floatingActionButton = {
@@ -128,20 +119,19 @@ fun SourcesScreen(
                     .padding(innerPadding)
                     .padding(horizontal = 16.dp),
             ) {
-                Text(
-                    text = "Video Sources",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 16.dp),
+                ScreenHeader(
+                    "Sources",
+                    if (uiState.sources.isEmpty()) null else "Tap to browse"
                 )
 
                 if (uiState.sources.isEmpty()) {
-                    EmptySourcesView()
+                    if (!uiState.isLoading) {
+                        EmptyState(Icons.Default.FolderOpen, "No sources yet", "Add a phone folder or a network share with the + button.")
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(uiState.sources, key = { it.id }) { source ->
                             SourceItem(
@@ -156,6 +146,18 @@ fun SourcesScreen(
                         }
                     }
                 }
+            }
+            // Above the list and below the menu: a tap anywhere outside closes the menu.
+            if (showFabMenu) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { showFabMenu = false }
+                )
             }
         }
     }
@@ -258,7 +260,7 @@ private fun SpeedDialFab(
                 // Option 1: Local Folder
                 SpeedDialItem(
                     icon = Icons.Outlined.FolderOpen,
-                    label = "Local Folder",
+                    label = "Phone folder",
                     onClick = {
                         onExpandedChange(false)
                         onLocalFolderClick()
@@ -268,7 +270,7 @@ private fun SpeedDialFab(
                 // Option 2: SMB Share
                 SpeedDialItem(
                     icon = Icons.Outlined.Cloud,
-                    label = "SMB Share",
+                    label = "Network share (SMB)",
                     onClick = {
                         onExpandedChange(false)
                         onSmbShareClick()
@@ -281,11 +283,10 @@ private fun SpeedDialFab(
         Surface(
             onClick = { onExpandedChange(!expanded) },
             shape = CircleShape,
-            color = Color.Black,
-            contentColor = Color.White,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-            shadowElevation = 8.dp,
-            modifier = Modifier.size(58.dp)
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 6.dp,
+            modifier = Modifier.size(52.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val rotation by animateFloatAsState(
@@ -296,9 +297,8 @@ private fun SpeedDialFab(
                 Icon(
                     imageVector = if (expanded) Icons.Default.Close else Icons.Default.Add,
                     contentDescription = if (expanded) "Close menu" else "Add source menu",
-                    tint = Color.White,
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(24.dp)
                         .graphicsLayer {
                             rotationZ = if (expanded) 0f else rotation
                         }
@@ -324,15 +324,14 @@ private fun SpeedDialItem(
             ) { onClick() }
     ) {
         Surface(
-            color = Color.Black.copy(alpha = 0.85f),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
             shadowElevation = 4.dp,
             modifier = Modifier.padding(end = 12.dp)
         ) {
             Text(
                 text = label,
-                color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -342,9 +341,8 @@ private fun SpeedDialItem(
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = Color.Black,
-            contentColor = Color.White,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .padding(end = 6.dp)
@@ -354,7 +352,6 @@ private fun SpeedDialItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -362,35 +359,21 @@ private fun SpeedDialItem(
     }
 }
 
+/** Where the source is and whether it works; also used by the detail sheet. */
 @Composable
-fun EmptySourcesView(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.FolderOpen,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "No sources added",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Add a local folder or SMB share to start",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+fun SourceStatus(source: VideoSourceEntity) {
+    val colors = MaterialTheme.colorScheme
+    val problem = SourceProblem.fromCode(source.lastSyncError)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StatusPill(if (source.type == SourceType.LOCAL) "Phone" else "Network", colors.secondaryContainer, colors.onSecondaryContainer)
+        when {
+            !source.enabled -> StatusPill("Off", colors.surfaceContainerHighest, colors.onSurfaceVariant)
+            problem != null -> StatusPill(problem.code, colors.errorContainer, colors.onErrorContainer)
+            source.lastSyncStatus == SyncStatus.SYNCING -> StatusPill("Syncing…", colors.tertiaryContainer, colors.onTertiaryContainer)
+            source.lastSyncStatus == SyncStatus.OFFLINE -> StatusPill("Offline", colors.errorContainer, colors.onErrorContainer)
+            source.lastSyncStatus == SyncStatus.ERROR -> StatusPill("Sync failed", colors.errorContainer, colors.onErrorContainer)
+            else -> StatusPill("Ready", colors.primaryContainer, colors.onPrimaryContainer)
+        }
     }
 }
 
@@ -402,128 +385,46 @@ fun SourceItem(
     onDetail: () -> Unit,
     onBrowse: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(
-                onClick = onBrowse,
-                onLongClick = onDetail
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
-        ),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+            .combinedClickable(onClick = onBrowse, onLongClick = onDetail, onLongClickLabel = "Source details")
+            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.size(46.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (source.type == SourceType.LOCAL) Icons.Default.FolderOpen else Icons.Default.SettingsEthernet,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = source.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = SourceLocation.readable(source.location),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Switch(
-                    checked = source.enabled,
-                    onCheckedChange = onToggleEnabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SuggestionChip(
-                    onClick = { },
-                    label = { Text(source.type.name, style = MaterialTheme.typography.labelSmall) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    border = null,
-                    modifier = Modifier.height(24.dp)
-                )
-
-                when (source.lastSyncStatus) {
-                    SyncStatus.IDLE -> {
-                        SuggestionChip(
-                            onClick = { },
-                            label = { Text("Online", style = MaterialTheme.typography.labelSmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            border = null,
-                            modifier = Modifier.height(24.dp)
-                        )
-                    }
-                    SyncStatus.SYNCING -> {
-                        SuggestionChip(
-                            onClick = { },
-                            label = { Text("Syncing...", style = MaterialTheme.typography.labelSmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                            ),
-                            border = null,
-                            modifier = Modifier.height(24.dp)
-                        )
-                    }
-                    SyncStatus.OFFLINE, SyncStatus.ERROR -> {
-                        SuggestionChip(
-                            onClick = { },
-                            label = { Text("Offline", style = MaterialTheme.typography.labelSmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                labelColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
-                            border = null,
-                            modifier = Modifier.height(24.dp)
-                        )
-                    }
-                }
-            }
+        Icon(
+            imageVector = if (source.type == SourceType.LOCAL) Icons.Default.FolderOpen else Icons.Default.SettingsEthernet,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = source.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = SourceLocation.readable(source.location),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            SourceStatus(source)
         }
+        Switch(
+            checked = source.enabled,
+            onCheckedChange = onToggleEnabled,
+            modifier = Modifier.scale(0.8f).semantics { contentDescription = "Use ${source.name}" }
+        )
+        CompactIconButton(Icons.Default.MoreVert, "Details of ${source.name}", onClick = onDetail, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

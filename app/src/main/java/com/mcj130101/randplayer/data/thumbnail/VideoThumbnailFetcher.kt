@@ -18,6 +18,7 @@ import com.mcj130101.randplayer.data.local.dao.VideoSourceDao
 import com.mcj130101.randplayer.data.local.entity.SourceType
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
 import com.mcj130101.randplayer.data.smb.SmbMediaDataSource
+import com.mcj130101.randplayer.data.smb.SourceAccess
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -91,6 +92,8 @@ class VideoThumbnailFetcher(
     private suspend fun extract(): Bitmap? {
         val video = deps.videoDao.getVideoById(data.videoId) ?: return null
         val source = deps.sourceDao.getSourceById(video.sourceId) ?: return null
+        // Don't let every thumbnail on screen wait for a connection that can't work.
+        if (deps.sourceAccess.problemOf(source) != null) return null
         val retriever = MediaMetadataRetriever()
         var smbSource: SmbMediaDataSource? = null
         return try {
@@ -126,7 +129,8 @@ class VideoThumbnailFetcher(
         @param:ApplicationContext val context: Context,
         val videoDao: VideoDao,
         val sourceDao: VideoSourceDao,
-        val smbContextProvider: SmbContextProvider
+        val smbContextProvider: SmbContextProvider,
+        val sourceAccess: SourceAccess
     ) : Fetcher.Factory<VideoThumb> {
         /** Limit parallel extractions so scrolling a list doesn't flood the network share. */
         val permits = Semaphore(2)

@@ -170,14 +170,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun playPrevious() {
-        val prevId = previous.removeLastOrNull() ?: run {
+        val prevId = previous.lastOrNull() ?: run {
             player.seekTo(0); return
         }
+        lastLoad = ::playPrevious
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             saveProgressNow()
             when (val r = playbackManager.preparePlayback(prevId, recordHistory = false)) {
-                is PrepareResult.Ready -> play(r.source)
+                is PrepareResult.Ready -> { previous.removeLastOrNull(); play(r.source) }
                 is PrepareResult.Failed -> _state.update { it.copy(error = r.error) }
             }
         }
@@ -276,7 +277,8 @@ class PlayerViewModel @Inject constructor(
         val sourceEntity = (source as? PlaybackSource.Smb)?.source ?: sourceRepository.getSourceById(video.sourceId)
         // Don't hold up playback on the subtitle folder lookup: wait briefly, and if it's slower
         // than that, start without subtitles and attach them once found.
-        val subtitleLookup = viewModelScope.async { subtitleFinder.find(video, sourceEntity) }
+        // A video taken over from the mini player already has them.
+        val subtitleLookup = viewModelScope.async { if (adopt) emptyList() else subtitleFinder.find(video, sourceEntity) }
         val subtitles = withTimeoutOrNull(SUBTITLE_WAIT_MS) { subtitleLookup.await() }
         if (subtitles == null) {
             viewModelScope.launch {
@@ -347,6 +349,11 @@ class PlayerViewModel @Inject constructor(
         }
         val sub = FoundSubtitle(uri, mime, name)
         val configs = (current.localConfiguration?.subtitleConfigurations ?: emptyList()) + sub.toConfig(select = true)
+        // Subtitles may be off; picking a file means the user wants to see it.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .build()
         val position = player.currentPosition
         val playWhenReady = player.playWhenReady
         player.setMediaItem(current.buildUpon().setSubtitleConfigurations(configs).build(), position)
@@ -381,12 +388,16 @@ class PlayerViewModel @Inject constructor(
         videoRepository.updatePlaybackPosition(video.id, if (finished) 0 else pos, duration)
     }
 
+    /** Sleep timer set to "end of video": close instead of playing the next one. */
+    var stopAtEnd = false
+
     /** @param close invoked when the "close player when video ends" setting applies. */
     fun onPlaybackEnded(close: () -> Unit) {
         viewModelScope.launch {
             saveProgressNow()
             val s = settings.value
             when {
+                stopAtEnd -> { stopAtEnd = false; close() }
                 s.autoPlayNextRandom && _state.value.canRollNext -> rollNext()
                 s.closePlayerOnEnd -> close()
             }

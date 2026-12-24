@@ -10,12 +10,15 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class SortOrder {
-    NAME, LAST_PLAYED, PLAY_COUNT
+enum class SortOrder(val label: String) {
+    LAST_PLAYED("Recent"), NAME("Name"), PLAY_COUNT("Most played"), LONGEST("Longest first")
 }
 
 data class LikedUiState(
     val videos: List<VideoEntity> = emptyList(),
+    /** All liked videos, before search. */
+    val total: Int = 0,
+    val totalDurationMs: Long = 0,
     val searchQuery: String = "",
     val sortOrder: SortOrder = SortOrder.LAST_PLAYED,
     val isLoading: Boolean = false
@@ -48,17 +51,20 @@ class LikedViewModel @Inject constructor(
         val filtered = if (query.isBlank()) {
             videos
         } else {
-            videos.filter { it.fileName.contains(query, ignoreCase = true) }
+            videos.filter { it.fileName.contains(query.trim(), ignoreCase = true) }
         }
 
         val sorted = when (sort) {
-            SortOrder.NAME -> filtered.sortedBy { it.fileName }
+            SortOrder.NAME -> filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.fileName })
             SortOrder.LAST_PLAYED -> filtered.sortedByDescending { it.lastPlayedAt ?: 0L }
             SortOrder.PLAY_COUNT -> filtered.sortedByDescending { it.playCount }
+            SortOrder.LONGEST -> filtered.sortedByDescending { it.durationMs ?: 0L }
         }
 
         LikedUiState(
             videos = sorted,
+            total = videos.size,
+            totalDurationMs = videos.sumOf { it.durationMs ?: 0L },
             searchQuery = query,
             sortOrder = sort
         )
@@ -72,10 +78,13 @@ class LikedViewModel @Inject constructor(
         _sortOrder.value = order
     }
 
-    fun toggleFavorite(videoId: String, currentFavorite: Boolean) {
-        viewModelScope.launch {
-            videoRepository.setFavorite(videoId, !currentFavorite)
-        }
+    fun setLiked(videoId: String, liked: Boolean) {
+        viewModelScope.launch { videoRepository.setFavorite(videoId, liked) }
+    }
+
+    /** Plays a random one of the videos on screen. */
+    fun shuffle() {
+        uiState.value.videos.randomOrNull()?.let { playVideo(it.id) }
     }
 
     fun playVideo(videoId: String) {

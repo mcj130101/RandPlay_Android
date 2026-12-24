@@ -30,10 +30,11 @@ import com.mcj130101.randplayer.player.formatTime
 import com.mcj130101.randplayer.ui.theme.LocalAccentColor
 
 /** Fraction watched (0..1) for videos with a resume point, else null. */
-fun VideoEntity.resumeProgress(): Float? {
-    val d = durationMs ?: return null
-    if (resumePositionMs <= 0 || d <= 0) return null
-    return (resumePositionMs.toFloat() / d).coerceIn(0f, 1f)
+fun VideoEntity.resumeProgress(): Float? = resumeProgress(resumePositionMs, durationMs)
+
+fun resumeProgress(positionMs: Long, durationMs: Long?): Float? {
+    if (durationMs == null || durationMs <= 0 || positionMs <= 0) return null
+    return (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 }
 
 /**

@@ -93,6 +93,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.mcj130101.randplayer.ui.components.SearchPill
+import com.mcj130101.randplayer.ui.components.ScreenHeader
+import com.mcj130101.randplayer.ui.components.CompactIconButton
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +112,6 @@ import com.mcj130101.randplayer.domain.model.RandomMode
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onNavigateBack: () -> Unit,
     onOpenStats: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -152,52 +155,26 @@ fun SettingsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // The tab bar below already covers the system navigation area.
+        contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = MaterialTheme.colorScheme.onBackground)
-                    }
-                    IconButton(
-                        onClick = {
-                            isSearchActive = !isSearchActive
-                            if (!isSearchActive) searchQuery = ""
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.settings_search), tint = MaterialTheme.colorScheme.onBackground)
+                ScreenHeader(stringResource(R.string.settings)) {
+                    if (!isSearchActive) {
+                        CompactIconButton(Icons.Outlined.Search, stringResource(R.string.settings_search), onClick = { isSearchActive = true })
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.settings),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                )
                 if (isSearchActive) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    SearchPill(
+                        searchQuery, { searchQuery = it }, stringResource(R.string.settings_search_hint),
+                        autoFocus = searchQuery.isEmpty(),
+                        onClose = { isSearchActive = false; searchQuery = "" }
                     )
                 }
             }
@@ -410,7 +387,7 @@ fun SettingsScreen(
 
             // ---------------- Sync ----------------
             val tAutoSync = stringResource(R.string.setting_auto_sync)
-            if (visible(tAutoSync, stringResource(R.string.setting_sync_interval), stringResource(R.string.setting_wifi_only))) {
+            if (visible(tAutoSync, stringResource(R.string.setting_sync_interval), stringResource(R.string.setting_wifi_only), stringResource(R.string.setting_charging_only), stringResource(R.string.setting_sync_before_play))) {
                 SettingsSectionHeader(title = stringResource(R.string.section_sync))
                 SettingsGroupCard {
                     SettingRowToggle(Icons.Outlined.Sync, tAutoSync, stringResource(R.string.setting_auto_sync_desc), settings.autoSyncEnabled, viewModel::setAutoSync)

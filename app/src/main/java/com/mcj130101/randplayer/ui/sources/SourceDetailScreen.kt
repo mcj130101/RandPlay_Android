@@ -1,6 +1,9 @@
 package com.mcj130101.randplayer.ui.sources
 
 import com.mcj130101.randplayer.util.SourceLocation
+import com.mcj130101.randplayer.util.formatFileSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -63,21 +64,6 @@ import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val kb = bytes / 1024f
-    val mb = kb / 1024f
-    val gb = mb / 1024f
-    val tb = gb / 1024f
-    return when {
-        tb >= 1.0f -> String.format(Locale.getDefault(), "%.2f TB", tb)
-        gb >= 1.0f -> String.format(Locale.getDefault(), "%.1f GB", gb)
-        mb >= 1.0f -> String.format(Locale.getDefault(), "%.1f MB", mb)
-        kb >= 1.0f -> String.format(Locale.getDefault(), "%.0f KB", kb)
-        else -> "$bytes B"
-    }
-}
 
 @Composable
 fun SourceDetailScreen(
@@ -139,7 +125,8 @@ fun SourceDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp)
         ) {
             Text(
@@ -186,57 +173,7 @@ fun SourceDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SuggestionChip(
-                                    onClick = { },
-                                    label = { Text(source.type.name, style = MaterialTheme.typography.labelMedium) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    border = null,
-                                    modifier = Modifier.height(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                when (source.lastSyncStatus) {
-                                    SyncStatus.IDLE -> {
-                                        SuggestionChip(
-                                            onClick = { },
-                                            label = { Text("Online", style = MaterialTheme.typography.labelMedium) },
-                                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            ),
-                                            border = null,
-                                            modifier = Modifier.height(24.dp)
-                                        )
-                                    }
-                                    SyncStatus.SYNCING -> {
-                                        SuggestionChip(
-                                            onClick = { },
-                                            label = { Text("Syncing...", style = MaterialTheme.typography.labelMedium) },
-                                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                            ),
-                                            border = null,
-                                            modifier = Modifier.height(24.dp)
-                                        )
-                                    }
-                                    SyncStatus.OFFLINE, SyncStatus.ERROR -> {
-                                        SuggestionChip(
-                                            onClick = { },
-                                            label = { Text("Offline", style = MaterialTheme.typography.labelMedium) },
-                                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                labelColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ),
-                                            border = null,
-                                            modifier = Modifier.height(24.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            SourceStatus(source)
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
@@ -384,7 +321,7 @@ fun SourceDetailScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Edit, contentDescription = "Edit source", modifier = Modifier.size(18.dp))
                 }
 
                 OutlinedButton(
@@ -392,7 +329,7 @@ fun SourceDetailScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = "Sync now", modifier = Modifier.size(18.dp))
                 }
 
                 OutlinedButton(
@@ -403,7 +340,7 @@ fun SourceDetailScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Scan logs", modifier = Modifier.size(18.dp))
                 }
             }
 

@@ -16,7 +16,9 @@ data class VideoHistoryItem(
     val playedAt: Long,
     val folderPath: String,
     val playCount: Int,
-    val isFavorite: Boolean
+    val isFavorite: Boolean,
+    val durationMs: Long?,
+    val resumePositionMs: Long
 )
 
 data class DayPlays(val day: String, val plays: Int)
@@ -31,7 +33,7 @@ interface PlaybackHistoryDao {
     fun getRecentHistory(limit: Int): Flow<List<PlaybackHistoryEntity>>
 
     @Query("""
-        SELECT MAX(h.id) as historyId, v.id as videoId, v.fileName, MAX(h.playedAt) as playedAt, v.folderPath, v.playCount, v.isFavorite
+        SELECT MAX(h.id) as historyId, v.id as videoId, v.fileName, MAX(h.playedAt) as playedAt, v.folderPath, v.playCount, v.isFavorite, v.durationMs, v.resumePositionMs
         FROM playback_history h
         INNER JOIN videos v ON h.videoId = v.id
         GROUP BY v.id
@@ -45,6 +47,9 @@ interface PlaybackHistoryDao {
         ORDER BY playback_history.playedAt DESC LIMIT :limit
     """)
     fun getRecentVideos(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM playback_history WHERE videoId = :videoId")
+    suspend fun getHistoryForVideo(videoId: String): List<PlaybackHistoryEntity>
 
     @Query("DELETE FROM playback_history")
     suspend fun clearHistory()

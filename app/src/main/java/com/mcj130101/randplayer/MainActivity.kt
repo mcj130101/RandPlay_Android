@@ -1,7 +1,10 @@
 package com.mcj130101.randplayer
 
 import com.mcj130101.randplayer.ui.components.StreamingNotificationDialog
+import com.mcj130101.randplayer.playback.AccessRequest
 import com.mcj130101.randplayer.playback.PlaybackSource
+import com.mcj130101.randplayer.ui.access.SourceAccessSheet
+import com.mcj130101.randplayer.ui.components.LocalSnackbar
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.os.Build
@@ -57,6 +60,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -262,7 +267,7 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val mainScreens = listOf(Screen.Home, Screen.History, Screen.Liked, Screen.Sources)
+    val mainScreens = listOf(Screen.Home, Screen.History, Screen.Liked, Screen.Sources, Screen.Settings)
     val isDashboard = (currentRoute == "dashboard") || (currentRoute == null)
     // Tablets / landscape: navigation rail instead of the floating bottom capsule.
     val useRail = LocalConfiguration.current.screenWidthDp >= 600
@@ -296,6 +301,8 @@ fun MainScreen(
         onSkip = { onNotificationsAsked(); startWaiting() }
     )
 
+    var accessRequest by remember { mutableStateOf<AccessRequest?>(null) }
+
     // One-shot playback events (SharedFlow: the same video twice in a row still plays twice).
     LaunchedEffect(playbackManager, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -309,6 +316,7 @@ fun MainScreen(
                     if (error != null) snackbarHostState.showSnackbar(context.playErrorMessage(error))
                 }
             }
+            launch { playbackManager.accessRequests.collect { accessRequest = it } }
             launch {
                 playbackManager.errors.collect { error ->
                     snackbarHostState.showSnackbar(context.playErrorMessage(error))
@@ -317,11 +325,34 @@ fun MainScreen(
         }
     }
 
+    // Playback that needs a sign-in or a permission first; it carries on afterwards.
+    accessRequest?.let { request ->
+        SourceAccessSheet(
+            sourceId = request.sourceId,
+            problem = request.problem,
+            onResolved = {
+                accessRequest = null
+                scope.launch {
+                    if (request.videoId != null) playbackManager.playVideo(request.videoId, request.recordHistory)
+                    else playbackManager.playRandom()
+                }
+            },
+            onDismiss = { accessRequest = null }
+        )
+    }
+
     fun selectTab(index: Int) {
         // Jump directly: animating through intermediate pages composes them all.
         if (pagerState.currentPage != index) scope.launch { pagerState.scrollToPage(index) }
     }
 
+    // Back from any other tab returns to Home first.
+    BackHandler(enabled = isDashboard && pagerState.currentPage != 0) { selectTab(0) }
+
+    // Five tabs have to fit on narrow phones.
+    val iconTabWidth = if (LocalConfiguration.current.screenWidthDp < 350) 40.dp else 44.dp
+
+    CompositionLocalProvider(LocalSnackbar provides snackbarHostState) {
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -331,7 +362,7 @@ fun MainScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 40.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                         .height(64.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -361,7 +392,7 @@ fun MainScreen(
                                         else -> 114.dp
                                     }
                                 } else {
-                                    48.dp
+                                    iconTabWidth
                                 }
 
                                 val itemWidth by animateDpAsState(
@@ -461,12 +492,6 @@ fun MainScreen(
                         label = { Text(stringResource(screen.labelRes)) }
                     )
                 }
-                NavigationRailItem(
-                    selected = false,
-                    onClick = { navController.navigate("settings") },
-                    icon = { Icon(Screen.Settings.icon, contentDescription = stringResource(Screen.Settings.labelRes)) },
-                    label = { Text(stringResource(Screen.Settings.labelRes)) }
-                )
                 Spacer(Modifier.weight(1f))
             }
         }
@@ -492,16 +517,7 @@ fun MainScreen(
             }
         ) {
             composable("dashboard") {
-                DashboardPager(pagerState, mainScreens, navController)
-            }
-
-            composable("settings") {
-                val settingsViewModel: SettingsViewModel = hiltViewModel()
-                SettingsScreen(
-                    viewModel = settingsViewModel,
-                    onNavigateBack = { navController.popBackStack() },
-                    onOpenStats = { navController.navigate("stats") }
-                )
+                DashboardPager(pagerState, mainScreens, navController, onOpenTab = { selectTab(mainScreens.indexOf(it)) })
             }
 
             composable(
@@ -523,6 +539,7 @@ fun MainScreen(
         }
         }
     }
+    }
 }
 
 @Composable
@@ -530,6 +547,7 @@ fun DashboardPager(
     pagerState: PagerState,
     mainScreens: List<Screen>,
     navController: androidx.navigation.NavHostController,
+    onOpenTab: (Screen) -> Unit,
     homeViewModel: HomeViewModel = hiltViewModel(),
     historyViewModel: HistoryViewModel = hiltViewModel(),
     likedViewModel: LikedViewModel = hiltViewModel(),
@@ -546,8 +564,9 @@ fun DashboardPager(
                 HomeScreen(
                     viewModel = homeViewModel,
                     settingsViewModel = settingsViewModel,
-                    onNavigateToSettings = { navController.navigate("settings") },
-                    onOpenStats = { navController.navigate("stats") }
+                    onNavigateToSettings = { onOpenTab(Screen.Settings) },
+                    onOpenStats = { navController.navigate("stats") },
+                    onOpenSources = { onOpenTab(Screen.Sources) }
                 )
             }
             Screen.History -> {
@@ -561,6 +580,9 @@ fun DashboardPager(
                     viewModel = sourcesViewModel,
                     onBrowse = { sourceId -> navController.navigate("explorer/$sourceId") }
                 )
+            }
+            Screen.Settings -> {
+                SettingsScreen(viewModel = settingsViewModel, onOpenStats = { navController.navigate("stats") })
             }
             else -> Box(Modifier.fillMaxSize())
         }

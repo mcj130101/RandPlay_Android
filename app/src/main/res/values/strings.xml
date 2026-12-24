@@ -29,6 +29,41 @@
     <string name="error_source_offline">Couldn\'t reach the source. Check the network or that the share is online.</string>
     <string name="error_file_unavailable">The file couldn\'t be found. It may have been moved or deleted.</string>
     <string name="error_no_player_app">No app can play this video.</string>
+    <string name="error_sign_in_needed">This network source needs you to sign in again.</string>
+    <string name="error_local_network_needed">RandPlayer isn\'t allowed to use your local network yet.</string>
+    <string name="error_folder_needed">RandPlayer needs access to this folder again.</string>
+
+    <!-- Getting a source working again (after a restore, reinstall or password change) -->
+    <string name="access_network_title">Allow local network access</string>
+    <string name="access_network_text">Android asks before an app may talk to devices on your network. “%1$s” can\'t be reached without it.</string>
+    <string name="access_network_allow">Allow access</string>
+    <string name="access_network_denied">Android didn\'t allow it. You can turn on “Nearby devices” or “Local network” for RandPlayer in the app settings.</string>
+    <string name="access_open_settings">Open app settings</string>
+    <string name="access_sign_in_title">Sign in to %1$s</string>
+    <string name="access_sign_in_text">Enter the username and password for %1$s. Passwords stay on this device and are never part of a backup.</string>
+    <string name="access_username">Username</string>
+    <string name="access_password">Password</string>
+    <string name="access_show_password">Show password</string>
+    <string name="access_hide_password">Hide password</string>
+    <plurals name="access_use_for_others">
+        <item quantity="one">Also use for %1$d other source on this server</item>
+        <item quantity="other">Also use for %1$d other sources on this server</item>
+    </plurals>
+    <string name="access_sign_in">Sign in</string>
+    <string name="access_guest">Connect as guest</string>
+    <string name="access_connecting">Connecting…</string>
+    <string name="access_connected">Connected</string>
+    <string name="access_folder_title">Choose the folder again</string>
+    <string name="access_folder_text">Android doesn\'t carry folder access over to a new install. To open “%1$s”, pick this folder again: %2$s</string>
+    <string name="access_folder_choose">Choose folder</string>
+    <string name="access_folder_wrong">That\'s a different folder. Please pick %1$s, or edit the source to change its folder.</string>
+    <string name="smb_error_guest">%1$s doesn\'t allow guests here. Sign in with a username and password.</string>
+    <string name="smb_error_password">%1$s didn\'t accept these details. Check the username and password, and that the account may open this folder.</string>
+    <string name="smb_error_missing_folder">%1$s answered, but the shared folder no longer exists there.</string>
+    <string name="smb_error_timeout">%1$s didn\'t answer. Check that it is on and on the same network.</string>
+    <string name="smb_error_unknown_host">Couldn\'t find %1$s on the network. Check the name or use its IP address.</string>
+    <string name="smb_error_refused">%1$s refused the connection. Check that file sharing (SMB) is on.</string>
+    <string name="smb_error_generic">Couldn\'t connect to %1$s. Check the network and the server.</string>
     <string name="open_video_with">Open video with…</string>
 
     <!-- Notifications / system surfaces -->
@@ -209,7 +244,7 @@
     <string name="setting_restore">Restore</string>
     <string name="setting_restore_desc">Merge a backup file into this device</string>
     <string name="backup_done">Backup saved (%1$d videos with data).</string>
-    <string name="restore_done">Restored %1$d sources, %2$d videos, %3$d history entries. Re-enter passwords for network sources.</string>
+    <string name="restore_done">Restored %1$d sources, %2$d videos, %3$d history entries. Network sources ask for their password when you open them.</string>
     <string name="backup_failed">Failed: %1$s</string>
 
     <string name="about_app">About RandPlayer</string>
@@ -273,6 +308,14 @@
     <plurals name="play_count">
         <item quantity="one">%1$d play</item>
         <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="videos_watched">
+        <item quantity="one">%1$d video watched</item>
+        <item quantity="other">%1$d videos watched</item>
     </plurals>
     <plurals name="played_times">
         <item quantity="one">Played once</item>

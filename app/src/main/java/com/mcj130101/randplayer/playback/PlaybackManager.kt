@@ -8,6 +8,8 @@ import com.mcj130101.randplayer.data.repository.PlaybackRepository
 import com.mcj130101.randplayer.data.repository.SettingsRepository
 import com.mcj130101.randplayer.data.repository.SourceRepository
 import com.mcj130101.randplayer.data.repository.VideoRepository
+import com.mcj130101.randplayer.data.smb.SourceAccess
+import com.mcj130101.randplayer.data.smb.SourceProblem
 import com.mcj130101.randplayer.domain.random.RandomVideoPicker
 import com.mcj130101.randplayer.sync.SyncScheduler
 import kotlinx.coroutines.CancellationException
@@ -34,7 +36,8 @@ class PlaybackManager @Inject constructor(
     private val picker: RandomVideoPicker,
     private val syncScheduler: SyncScheduler,
     private val localPlaybackProvider: LocalPlaybackProvider,
-    private val smbPlaybackProvider: SmbPlaybackProvider
+    private val smbPlaybackProvider: SmbPlaybackProvider,
+    private val sourceAccess: SourceAccess
 ) {
     // SharedFlow (not StateFlow) so playing the same video twice in a row emits twice.
     private val _events = MutableSharedFlow<PlaybackSource>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -42,6 +45,10 @@ class PlaybackManager @Inject constructor(
 
     private val _errors = MutableSharedFlow<PlayError>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val errors: SharedFlow<PlayError> = _errors.asSharedFlow()
+
+    /** Sources that need the user (password, permission) before the requested video can play. */
+    private val _accessRequests = MutableSharedFlow<AccessRequest>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val accessRequests: SharedFlow<AccessRequest> = _accessRequests.asSharedFlow()
 
     suspend fun preparePlayback(videoId: String, recordHistory: Boolean = true): PrepareResult {
         val video = videoRepository.getVideoById(videoId) ?: return PrepareResult.Failed(PlayError.VIDEO_NOT_FOUND)
@@ -53,8 +60,9 @@ class PlaybackManager @Inject constructor(
             if (source.type == SourceType.SMB) smbPlaybackProvider else localPlaybackProvider
 
         return try {
+            sourceAccess.requireAccess(source)
             val playbackSource = provider.prepare(video, source)
-            if (source.lastSyncStatus == SyncStatus.OFFLINE) {
+            if (source.lastSyncStatus == SyncStatus.OFFLINE || source.lastSyncStatus == SyncStatus.ERROR) {
                 sourceRepository.updateSyncStatus(source.id, SyncStatus.IDLE)
             }
             if (recordHistory) recordPlay(videoId)
@@ -64,6 +72,10 @@ class PlaybackManager @Inject constructor(
         } catch (e: FileNotFoundException) {
             PrepareResult.Failed(PlayError.FILE_UNAVAILABLE, video.fileName)
         } catch (e: Exception) {
+            sourceAccess.problemOf(source, e)?.let { problem ->
+                sourceRepository.updateSyncStatus(source.id, SyncStatus.ERROR, problem.code)
+                return accessFailure(AccessRequest(source.id, problem, videoId, recordHistory))
+            }
             val errorMsg = e.localizedMessage ?: "Source offline"
             sourceRepository.updateSyncStatus(source.id, SyncStatus.OFFLINE, errorMsg)
             sourceRepository.addSyncLog(
@@ -72,6 +84,21 @@ class PlaybackManager @Inject constructor(
             )
             PrepareResult.Failed(PlayError.SOURCE_OFFLINE, source.name)
         }
+    }
+
+    private fun accessFailure(request: AccessRequest) =
+        PrepareResult.Failed(request.problem.toPlayError(), access = request)
+
+    /** The dice skips sources that failed, so with nothing left to pick, name the one the user can fix. */
+    private suspend fun nothingToPick(diceSourceIds: Set<String>): PrepareResult.Failed {
+        sourceRepository.getAllSources().first()
+            .filter { it.enabled && (diceSourceIds.isEmpty() || it.id in diceSourceIds) }
+            .forEach { source ->
+                val problem = sourceAccess.problemOf(source)
+                    ?: SourceProblem.fromCode(source.lastSyncError)?.takeIf { it == SourceProblem.SIGN_IN }
+                if (problem != null) return accessFailure(AccessRequest(source.id, problem))
+            }
+        return PrepareResult.Failed(PlayError.NO_VIDEOS)
     }
 
     suspend fun recordPlay(videoId: String) {
@@ -93,7 +120,7 @@ class PlaybackManager @Inject constructor(
         val tried = avoid.toMutableSet()
         var lastFailure: PrepareResult.Failed? = null
         repeat(5) {
-            val video = picker.pick(settings, tried) ?: return lastFailure ?: PrepareResult.Failed(PlayError.NO_VIDEOS)
+            val video = picker.pick(settings, tried) ?: return lastFailure ?: nothingToPick(settings.diceSourceIds)
             tried += video.id
             when (val result = preparePlayback(video.id, recordHistory)) {
                 is PrepareResult.Ready -> return result
@@ -132,7 +159,8 @@ class PlaybackManager @Inject constructor(
     fun dispatch(result: PrepareResult) {
         when (result) {
             is PrepareResult.Ready -> _events.tryEmit(result.source)
-            is PrepareResult.Failed -> _errors.tryEmit(result.error)
+            is PrepareResult.Failed ->
+                if (result.access != null) _accessRequests.tryEmit(result.access) else _errors.tryEmit(result.error)
         }
     }
 

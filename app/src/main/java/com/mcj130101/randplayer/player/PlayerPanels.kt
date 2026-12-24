@@ -503,7 +503,7 @@ internal fun SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
 }
 
 /** "1", "1.25", "0.5" */
-private fun plainSpeed(speed: Float): String =
+internal fun plainSpeed(speed: Float): String =
     String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
 
 /** Where [speed] falls on the evenly spaced preset ticks (fractional between two presets). */

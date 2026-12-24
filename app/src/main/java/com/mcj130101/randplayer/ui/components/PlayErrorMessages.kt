@@ -16,6 +16,9 @@ fun PlayError.messageRes(): Int = when (this) {
     PlayError.SOURCE_OFFLINE -> R.string.error_source_offline
     PlayError.FILE_UNAVAILABLE -> R.string.error_file_unavailable
     PlayError.NO_PLAYER_APP -> R.string.error_no_player_app
+    PlayError.SIGN_IN_NEEDED -> R.string.error_sign_in_needed
+    PlayError.LOCAL_NETWORK_NEEDED -> R.string.error_local_network_needed
+    PlayError.FOLDER_NEEDED -> R.string.error_folder_needed
 }
 
 @Composable

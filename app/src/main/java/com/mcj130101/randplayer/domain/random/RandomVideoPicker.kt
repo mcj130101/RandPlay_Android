@@ -34,7 +34,9 @@ class RandomVideoPicker @Inject constructor(
             } ?: return null
             if (candidate.id !in avoidIds) return candidate
         }
-        return uniform(filter)?.takeIf { it.id !in avoidIds }
+        // Small libraries: chance alone may keep hitting avoided videos, so leave them out outright.
+        return videoDao.rawCandidates(RandomQueries.candidates(filter))
+            .filter { it.id !in avoidIds }.randomOrNull()?.let { videoDao.getVideoById(it.id) }
     }
 
     private suspend fun uniform(filter: DiceFilter, excludeRecent: Int = 0): VideoEntity? {

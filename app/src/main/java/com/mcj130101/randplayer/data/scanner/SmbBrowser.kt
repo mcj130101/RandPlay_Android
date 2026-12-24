@@ -69,6 +69,20 @@ class SmbBrowser @Inject constructor(
         }
     }
 
+    /** Checks that [url] can be opened with [auth], without listing what is in it. */
+    suspend fun check(url: String, auth: SmbAuth): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            SmbFile(url, getJcifsContext(auth)).use { folder ->
+                if (folder.exists()) Result.success(Unit)
+                else Result.failure(java.io.FileNotFoundException("This folder no longer exists on the server"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun listFiles(url: String, auth: SmbAuth): Result<List<BrowserFileItem>> = withContext(Dispatchers.IO) {
         try {
             val context = getJcifsContext(auth)

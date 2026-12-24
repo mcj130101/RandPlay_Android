@@ -69,6 +69,14 @@ class SettingsRepository @Inject constructor(
         val LIBRARY_GRID = booleanPreferencesKey("library_grid_view")
     }
 
+    companion object {
+        /** Older restores could store 0.0 or 1.0 as a whole number, which a plain read crashes on. */
+        private fun Preferences.float(key: Preferences.Key<Float>): Float? = (asMap()[key] as? Number)?.toFloat()
+
+        /** Names of the settings stored as floats, for restoring them from JSON. */
+        val FLOAT_KEYS: Set<String> = setOf(Keys.PLAYER_BRIGHTNESS.name, Keys.PLAYER_BOOST.name)
+    }
+
     private inline fun <reified T : Enum<T>> enumOr(value: String?, default: T): T =
         value?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
 
@@ -108,8 +116,8 @@ class SettingsRepository @Inject constructor(
                 playerMiniPlayer = p[Keys.PLAYER_MINI] ?: d.playerMiniPlayer,
                 playerOneHanded = p[Keys.PLAYER_ONE_HANDED] ?: d.playerOneHanded,
                 playerHiddenButtons = p[Keys.PLAYER_HIDDEN_BUTTONS] ?: d.playerHiddenButtons,
-                playerBrightness = p[Keys.PLAYER_BRIGHTNESS] ?: d.playerBrightness,
-                playerVolumeBoost = p[Keys.PLAYER_BOOST] ?: d.playerVolumeBoost,
+                playerBrightness = p.float(Keys.PLAYER_BRIGHTNESS) ?: d.playerBrightness,
+                playerVolumeBoost = p.float(Keys.PLAYER_BOOST) ?: d.playerVolumeBoost,
                 seekStepSeconds = p[Keys.SEEK_STEP] ?: d.seekStepSeconds,
                 skipDebounceMs = p[Keys.SKIP_DEBOUNCE] ?: d.skipDebounceMs,
                 networkCacheMb = p[Keys.NETWORK_CACHE_MB] ?: d.networkCacheMb,

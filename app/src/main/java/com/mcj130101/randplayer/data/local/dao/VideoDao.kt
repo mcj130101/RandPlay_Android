@@ -161,7 +161,8 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE isFavorite = 1 OR isExcluded = 1 OR playCount > 0 OR resumePositionMs > 0")
     suspend fun getVideosWithUserData(): List<VideoEntity>
 
-    @Query("UPDATE videos SET isFavorite = :isFavorite, isExcluded = :isExcluded, playCount = MAX(playCount, :playCount), lastPlayedAt = COALESCE(:lastPlayedAt, lastPlayedAt), resumePositionMs = :resumePositionMs WHERE id = :id")
+    /** Merges: likes from either side stay, and the side that played the video last sets the position. */
+    @Query("UPDATE videos SET isFavorite = MAX(isFavorite, :isFavorite), isExcluded = MAX(isExcluded, :isExcluded), playCount = MAX(playCount, :playCount), lastPlayedAt = NULLIF(MAX(COALESCE(lastPlayedAt, 0), COALESCE(:lastPlayedAt, 0)), 0), resumePositionMs = CASE WHEN COALESCE(lastPlayedAt, 0) > COALESCE(:lastPlayedAt, 0) THEN resumePositionMs ELSE :resumePositionMs END WHERE id = :id")
     suspend fun restoreUserData(id: String, isFavorite: Boolean, isExcluded: Boolean, playCount: Int, lastPlayedAt: Long?, resumePositionMs: Long): Int
 }
 

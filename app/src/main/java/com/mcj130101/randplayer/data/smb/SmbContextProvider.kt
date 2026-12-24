@@ -28,6 +28,15 @@ class SmbAuth(
 
     companion object {
         fun anonymous() = SmbAuth("", CharArray(0), null)
+
+        /** Some servers accept an explicit guest account but refuse an anonymous session. */
+        fun guest() = SmbAuth("Guest", CharArray(0), "")
+
+        /** Accepts "user" as well as Windows style "DOMAIN\user". */
+        fun of(username: String, password: String): SmbAuth {
+            val name = username.trim()
+            return SmbAuth(name.substringAfter('\\'), password.toCharArray(), name.substringBefore('\\', ""))
+        }
     }
 }
 

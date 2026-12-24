@@ -42,6 +42,10 @@ interface VideoSourceDao {
     @Query("UPDATE video_sources SET lastSyncAt = :timestamp, lastSyncStatus = :status, lastSyncError = :error WHERE id = :id")
     suspend fun updateSyncStatus(id: String, timestamp: Long?, status: SyncStatus, error: String?)
     
+    /** Leaves lastSyncAt alone: checks and failed syncs must not push back the next automatic sync. */
+    @Query("UPDATE video_sources SET lastSyncStatus = :status, lastSyncError = :error WHERE id = :id")
+    suspend fun updateStatus(id: String, status: SyncStatus, error: String?)
+
     @Query("SELECT COUNT(*) FROM video_sources")
     fun getSourceCount(): Flow<Int>
 }

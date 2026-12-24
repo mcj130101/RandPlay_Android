@@ -3,6 +3,7 @@ package com.mcj130101.randplayer.data.backup
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,6 +49,8 @@ class BackupManager @Inject constructor(
                 put("id", s.id); put("name", s.name); put("type", s.type.name)
                 put("location", s.location); put("recursive", s.recursive); put("enabled", s.enabled)
                 put("createdAt", s.createdAt)
+                // Only the fact that there was a password, so a restore knows to ask for it.
+                put("requiresSignIn", s.credentialId != null)
             })
         }
         root.put("sources", sources)
@@ -111,7 +115,9 @@ class BackupManager @Inject constructor(
                         name = o.getString("name"),
                         type = SourceType.valueOf(o.getString("type")),
                         location = o.getString("location"),
-                        credentialId = null, // credentials are never exported
+                        // Credentials are never exported. An id without a stored password marks
+                        // the source as "sign-in needed" (see SourceAccess).
+                        credentialId = if (o.optBoolean("requiresSignIn")) UUID.randomUUID().toString() else null,
                         recursive = o.optBoolean("recursive", true),
                         enabled = o.optBoolean("enabled", true),
                         createdAt = o.optLong("createdAt", now),
@@ -175,7 +181,13 @@ class BackupManager @Inject constructor(
         root.optJSONObject("settings")?.let { prefs ->
             settingsRepository.restore { mutable ->
                 prefs.keys().forEach { key ->
-                    when (val v = prefs.get(key)) {
+                    val value = prefs.get(key)
+                    // JSON writes 1.0 as 1, so the value alone can't tell a float from an int.
+                    if (key in SettingsRepository.FLOAT_KEYS) {
+                        if (value is Number) mutable[floatPreferencesKey(key)] = value.toFloat()
+                        return@forEach
+                    }
+                    when (val v = value) {
                         is Boolean -> mutable[booleanPreferencesKey(key)] = v
                         is Int -> mutable[intPreferencesKey(key)] = v
                         is String -> mutable[stringPreferencesKey(key)] = v

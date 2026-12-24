@@ -30,6 +30,16 @@ object SourceLocation {
 
     private fun join(root: String, path: String) = if (path.isEmpty()) root else "$root/$path"
 
+    /**
+     * Name of the folder a video is in. [folderPath] is a document address for phone folders
+     * and a path inside the share for network ones; empty means the source's top folder.
+     */
+    fun folderName(folderPath: String): String {
+        if (!folderPath.startsWith("content://")) return folderPath.trim('/').substringAfterLast('/')
+        val id = folderPath.substringAfter("/document/", "").substringBefore('/')
+        return decode(id).trimEnd('/').substringAfterLast('/').substringAfterLast(':')
+    }
+
     /** A plus sign is a real character in these addresses, not a space. */
     private fun decode(text: String) = try {
         URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")

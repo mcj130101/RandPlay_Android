@@ -9,7 +9,9 @@ data class BrowserFileItem(
     val size: Long,
     val lastModified: Long,
     val path: String,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    /** Readable folder, set for search results that come from other folders. */
+    val folder: String? = null
 )
 
 interface FileBrowser {

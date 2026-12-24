@@ -3,6 +3,7 @@ package com.mcj130101.randplayer.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mcj130101.randplayer.data.local.dao.VideoHistoryItem
+import com.mcj130101.randplayer.data.local.entity.PlaybackHistoryEntity
 import com.mcj130101.randplayer.data.repository.PlaybackRepository
 import com.mcj130101.randplayer.playback.PlaybackManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,12 +18,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class HistorySortOrder {
-    RECENT, NAME, PLAY_COUNT
+enum class HistorySortOrder(val label: String) {
+    RECENT("Recent"), NAME("Name"), PLAY_COUNT("Most played")
+}
+
+enum class HistoryFilter(val label: String) {
+    ALL("All"), UNFINISHED("Unfinished"), LIKED("Liked")
 }
 
 data class HistoryUiState(
     val recentItems: List<VideoHistoryItem> = emptyList(),
+    /** Videos in the history before search and filter. */
+    val total: Int = 0,
+    val filter: HistoryFilter = HistoryFilter.ALL,
     val searchQuery: String = "",
     val sortOrder: HistorySortOrder = HistorySortOrder.RECENT,
     val isLoading: Boolean = false
@@ -47,26 +55,32 @@ class HistoryViewModel @Inject constructor(
 
     private val _searchQuery = MutableStateFlow("")
     private val _sortOrder = MutableStateFlow(HistorySortOrder.RECENT)
+    private val _filter = MutableStateFlow(HistoryFilter.ALL)
 
     val uiState: StateFlow<HistoryUiState> = combine(
-        playbackRepository.getHistoryItems(100),
+        playbackRepository.getHistoryItems(HISTORY_LIMIT),
         _searchQuery,
-        _sortOrder
-    ) { items, query, sort ->
-        val filtered = if (query.isBlank()) {
-            items
-        } else {
-            items.filter { it.fileName.contains(query, ignoreCase = true) }
+        _sortOrder,
+        _filter
+    ) { items, query, sort, filter ->
+        val filtered = items.filter {
+            it.fileName.contains(query.trim(), ignoreCase = true) && when (filter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.UNFINISHED -> it.resumePositionMs > 0
+                HistoryFilter.LIKED -> it.isFavorite
+            }
         }
 
         val sorted = when (sort) {
             HistorySortOrder.RECENT -> filtered // Already sorted by date from DAO
-            HistorySortOrder.NAME -> filtered.sortedBy { it.fileName }
+            HistorySortOrder.NAME -> filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.fileName })
             HistorySortOrder.PLAY_COUNT -> filtered.sortedByDescending { it.playCount }
         }
 
         HistoryUiState(
             recentItems = sorted,
+            total = items.size,
+            filter = filter,
             searchQuery = query,
             sortOrder = sort
         )
@@ -80,16 +94,27 @@ class HistoryViewModel @Inject constructor(
         _sortOrder.value = order
     }
 
+    fun setFilter(filter: HistoryFilter) {
+        _filter.value = filter
+    }
+
     fun clearHistory() {
         viewModelScope.launch {
             playbackRepository.clearHistory()
         }
     }
 
-    fun removeItem(videoId: String) {
-        viewModelScope.launch {
-            playbackRepository.deleteHistoryForVideo(videoId)
-        }
+    /** Removes a video from the history; [onRemoved] gets what to pass to [restore] to undo it. */
+    fun removeItem(videoId: String, onRemoved: (List<PlaybackHistoryEntity>) -> Unit) {
+        viewModelScope.launch { onRemoved(playbackRepository.deleteHistoryForVideo(videoId)) }
+    }
+
+    fun restore(entries: List<PlaybackHistoryEntity>) {
+        viewModelScope.launch { playbackRepository.restoreHistory(entries) }
+    }
+
+    private companion object {
+        const val HISTORY_LIMIT = 500
     }
 
     fun playVideo(videoId: String) {

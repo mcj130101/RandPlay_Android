@@ -1,8 +1,11 @@
 package com.mcj130101.randplayer.ui.sources
 
+import com.mcj130101.randplayer.R
+import com.mcj130101.randplayer.ui.access.persistFolderGrant
+import com.mcj130101.randplayer.ui.access.rememberLocalNetworkRequest
 import com.mcj130101.randplayer.util.SourceLocation
+import androidx.compose.ui.res.stringResource
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,10 +63,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -156,10 +156,7 @@ fun LocalSourceForm(
     ) { result ->
         if (result != null) {
             uriString = result.toString()
-            context.contentResolver.takePersistableUriPermission(
-                result,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+            context.persistFolderGrant(result)
             if (name.isEmpty()) {
                 val folderName = result.path?.substringAfterLast(':')?.substringAfterLast('/') ?: "Local Folder"
                 name = folderName.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -276,8 +273,8 @@ fun LocalSourceForm(
             enabled = name.isNotEmpty() && uriString.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp),
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -302,8 +299,15 @@ fun SmbEditForm(
     val serverAndShare = source.location.split('/')
     var server by remember(source) { mutableStateOf(serverAndShare.firstOrNull() ?: "") }
     var share by remember(source) { mutableStateOf(serverAndShare.drop(1).joinToString("/")) }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val edit by viewModel.smbEdit.collectAsStateWithLifecycle()
+    var username by remember(source, edit.username) { mutableStateOf(edit.username) }
+    var password by remember(source) { mutableStateOf("") }
+    val networkDenied = stringResource(R.string.access_network_denied)
+    fun save(force: Boolean) =
+        viewModel.saveSmbSource(source.id, name, server, share, username, password, force, onSaved = onComplete)
+    val saveWithPermission = rememberLocalNetworkRequest { granted ->
+        if (granted) save(force = false) else viewModel.showEditError(networkDenied)
+    }
 
     Column(
         modifier = Modifier
@@ -370,7 +374,7 @@ fun SmbEditForm(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Credentials (Optional)",
+                    text = "Sign-in (leave empty for guest access)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -393,6 +397,7 @@ fun SmbEditForm(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Password") },
+                    placeholder = if (edit.hasPassword) ({ Text("Unchanged") }) else null,
                     leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
@@ -402,29 +407,28 @@ fun SmbEditForm(
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        edit.error?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         Button(
-            onClick = {
-                viewModel.updateSmbSource(
-                    id = source.id,
-                    name = name,
-                    server = server,
-                    share = share,
-                    username = username.ifEmpty { null },
-                    password = password.ifEmpty { null },
-                    domain = null,
-                    recursive = source.recursive
-                )
-                onComplete()
-            },
-            enabled = name.isNotEmpty() && server.isNotEmpty() && share.isNotEmpty(),
+            onClick = saveWithPermission,
+            enabled = !edit.checking && name.isNotBlank() && server.isNotBlank() && share.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp)
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Save Changes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (edit.checking) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(stringResource(R.string.access_connecting))
+            } else Text("Check and save")
+        }
+        if (edit.error != null && !edit.checking) {
+            TextButton(onClick = { save(force = true) }, modifier = Modifier.fillMaxWidth()) { Text("Save without checking") }
         }
     }
 }
@@ -437,8 +441,6 @@ fun SmbSourceDiscoveryFlow(viewModel: SourceEditorViewModel, onComplete: () -> U
     val discoveredServers by remember(permissionsAnswered) {
         if (permissionsAnswered) viewModel.discoveredServers else MutableStateFlow(emptyList<DiscoveredServer>())
     }.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ -> permissionsAnswered = true }
@@ -456,13 +458,6 @@ fun SmbSourceDiscoveryFlow(viewModel: SourceEditorViewModel, onComplete: () -> U
             permissionLauncher.launch(permissions.toTypedArray())
         } else {
             permissionsAnswered = true
-        }
-    }
-
-    LaunchedEffect(state) {
-        if (state is SmbAddState.Error) {
-            val errorMessage = (state as SmbAddState.Error).message
-            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -810,8 +805,8 @@ fun SmbAuthenticationForm(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp),
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp),
             enabled = !isConnecting
         ) {
             if (isConnecting) {
@@ -969,8 +964,8 @@ fun SmbFolderPicker(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp)
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp)
         ) {
             Text("Select Current Directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }

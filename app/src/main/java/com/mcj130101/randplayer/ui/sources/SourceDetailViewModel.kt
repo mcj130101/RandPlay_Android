@@ -59,9 +59,7 @@ class SourceDetailViewModel @Inject constructor(
 
     fun syncSource() {
         val id = _sourceId.value ?: return
-        viewModelScope.launch {
-            syncCoordinator.syncSource(id)
-        }
+        syncCoordinator.syncInBackground(id)
     }
 
     fun toggleSourceEnabled(enabled: Boolean) {

@@ -2,39 +2,49 @@ package com.mcj130101.randplayer.data.browser
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.mcj130101.randplayer.domain.browser.BrowserFileItem
 import com.mcj130101.randplayer.domain.browser.FileBrowser
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 
 class LocalFileBrowser @Inject constructor(
     @ApplicationContext private val context: Context
 ) : FileBrowser {
 
+    /** One provider query for the whole folder; asking DocumentFile about each child is far slower. */
     override suspend fun listFiles(path: String): Result<List<BrowserFileItem>> = withContext(Dispatchers.IO) {
         try {
             val uri = Uri.parse(path)
-            val doc = DocumentFile.fromTreeUri(context, uri) ?: DocumentFile.fromSingleUri(context, uri)
-            if (doc == null || !doc.exists() || !doc.isDirectory) {
-                return@withContext Result.failure(Exception("Invalid directory: $path"))
+            val dirId = if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.getDocumentId(uri)
+            else DocumentsContract.getTreeDocumentId(uri)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, dirId)
+            val items = ArrayList<BrowserFileItem>()
+            val cursor = context.contentResolver.query(children, PROJECTION, null, null, null)
+                ?: return@withContext Result.failure(IOException("This folder can't be opened"))
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0) ?: continue).toString()
+                    val mime = c.getString(2)
+                    items += BrowserFileItem(
+                        id = docUri,
+                        name = c.getString(1) ?: "Unknown",
+                        isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR,
+                        size = if (c.isNull(3)) 0L else c.getLong(3),
+                        lastModified = if (c.isNull(4)) 0L else c.getLong(4),
+                        path = docUri,
+                        mimeType = mime
+                    )
+                }
             }
-
-            val items = doc.listFiles().map { file ->
-                BrowserFileItem(
-                    id = file.uri.toString(),
-                    name = file.name ?: "Unknown",
-                    isDirectory = file.isDirectory,
-                    size = file.length(),
-                    lastModified = file.lastModified(),
-                    path = file.uri.toString(),
-                    mimeType = file.type
-                )
-            }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-
             Result.success(items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -56,13 +66,9 @@ class LocalFileBrowser @Inject constructor(
 
     override suspend fun rename(path: String, newName: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val doc = DocumentFile.fromSingleUri(context, Uri.parse(path))
-            if (doc != null && doc.exists()) {
-                if (doc.renameTo(newName)) Result.success(Unit)
-                else Result.failure(Exception("Failed to rename to $newName"))
-            } else {
-                Result.failure(Exception("File not found: $path"))
-            }
+            // Not DocumentFile.fromSingleUri(): its renameTo() always throws.
+            DocumentsContract.renameDocument(context.contentResolver, Uri.parse(path), newName)
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -94,5 +100,15 @@ class LocalFileBrowser @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        val PROJECTION = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
     }
 }

@@ -13,12 +13,17 @@ import com.mcj130101.randplayer.data.repository.VideoRepository
 import com.mcj130101.randplayer.data.scanner.LocalVideoScanner
 import com.mcj130101.randplayer.data.scanner.SmbVideoScanner
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
+import com.mcj130101.randplayer.data.smb.SourceAccess
 import com.mcj130101.randplayer.domain.scanner.ScanEvent
 import com.mcj130101.randplayer.domain.scanner.VideoSourceScanner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jcifs.smb.SmbFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,11 +44,19 @@ class SyncCoordinator @Inject constructor(
     private val videoRepository: VideoRepository,
     private val localScanner: LocalVideoScanner,
     private val smbScanner: SmbVideoScanner,
-    private val smbContextProvider: SmbContextProvider
+    private val smbContextProvider: SmbContextProvider,
+    private val sourceAccess: SourceAccess
 ) {
     private val _activeSyncs = MutableStateFlow<Set<String>>(emptySet())
     /** Ids of sources currently syncing. */
     val activeSyncs: StateFlow<Set<String>> = _activeSyncs.asStateFlow()
+
+    /** For syncs started from a screen, which must not stop halfway when that screen closes. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun syncInBackground(sourceId: String) {
+        scope.launch { syncSource(sourceId) }
+    }
 
     suspend fun syncSource(sourceId: String) = withContext(Dispatchers.IO) {
         var claimed = false
@@ -53,6 +66,15 @@ class SyncCoordinator @Inject constructor(
         try {
             val source = sourceRepository.getSourceById(sourceId) ?: return@withContext
             if (!source.enabled) return@withContext
+
+            sourceAccess.problemOf(source)?.let { problem ->
+                sourceRepository.updateSyncStatus(sourceId, SyncStatus.ERROR, problem.code)
+                sourceRepository.addSyncLog(
+                    SyncLogEntity(sourceId = sourceId, timestamp = System.currentTimeMillis(),
+                        isError = true, message = "Sync skipped: ${problem.code}")
+                )
+                return@withContext
+            }
 
             sourceRepository.updateSyncStatus(sourceId, SyncStatus.SYNCING)
             val scanner: VideoSourceScanner = when (source.type) {
@@ -86,6 +108,8 @@ class SyncCoordinator @Inject constructor(
                 }
                 if (batch.isNotEmpty()) added += videoRepository.upsertScanned(batch)
             } catch (e: CancellationException) {
+                // Otherwise the source would keep saying "Syncing" until the next app start.
+                withContext(NonCancellable) { sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE) }
                 throw e
             } catch (e: Exception) {
                 error = e.toString()
@@ -103,7 +127,7 @@ class SyncCoordinator @Inject constructor(
                 // Only prune when every folder was readable; otherwise a transient error on one
                 // subfolder would wipe its videos (and their favourites/history).
                 val deleted = if (complete) videoRepository.deleteStale(sourceId, scanStartedAt) else 0
-                sourceRepository.updateSyncStatus(sourceId, SyncStatus.IDLE)
+                sourceRepository.markSynced(sourceId)
                 val note = if (complete) "" else " Some folders could not be read; nothing was removed."
                 sourceRepository.addSyncLog(
                     SyncLogEntity(
@@ -125,6 +149,10 @@ class SyncCoordinator @Inject constructor(
     suspend fun pingSource(sourceId: String) = withContext(Dispatchers.IO) {
         val source = sourceRepository.getSourceById(sourceId) ?: return@withContext
         if (sourceId in _activeSyncs.value) return@withContext
+        sourceAccess.problemOf(source)?.let {
+            sourceRepository.updateSyncStatus(sourceId, SyncStatus.ERROR, it.code)
+            return@withContext
+        }
         try {
             if (source.type == SourceType.LOCAL) {
                 val treeUri = Uri.parse(source.location)
@@ -147,6 +175,10 @@ class SyncCoordinator @Inject constructor(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Ping failed for $sourceId", e)
+            sourceAccess.problemOf(source, e)?.let {
+                sourceRepository.updateSyncStatus(sourceId, SyncStatus.ERROR, it.code)
+                return@withContext
+            }
             val msg = e.localizedMessage ?: e.toString()
             val status = if (isNetworkError(e) || looksLikeNetworkError(msg)) SyncStatus.OFFLINE else SyncStatus.ERROR
             sourceRepository.updateSyncStatus(sourceId, status, msg)

@@ -30,9 +30,7 @@ class SourcesViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SourcesUiState(isLoading = true))
 
     fun syncSource(sourceId: String) {
-        viewModelScope.launch {
-            syncCoordinator.syncSource(sourceId)
-        }
+        syncCoordinator.syncInBackground(sourceId)
     }
 
     fun deleteSource(sourceId: String) {

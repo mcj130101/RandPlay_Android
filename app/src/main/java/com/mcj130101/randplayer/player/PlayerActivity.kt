@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
@@ -96,7 +98,8 @@ class PlayerActivity : ComponentActivity() {
         runCatching { startService(Intent(this, PlaybackService::class.java)) }
 
         setContent {
-            RandPlayerTheme(accentColorHex = viewModel.settings.value.accentColorHex, darkTheme = true) {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            RandPlayerTheme(accentColorHex = settings.accentColorHex, darkTheme = true) {
                 PlayerScreen(
                     viewModel = viewModel,
                     inPip = inPip.value,
@@ -138,6 +141,16 @@ class PlayerActivity : ComponentActivity() {
             videoId != null -> viewModel.openVideo(videoId)
             intent.action == Intent.ACTION_VIEW && intent.data != null ->
                 viewModel.openUri(intent.data!!, intent.getStringExtra("title") ?: intent.getStringExtra(Intent.EXTRA_TITLE))
+            else -> {
+                // From the media notification: show whatever is playing.
+                val item = playerHolder.current?.currentMediaItem
+                val uri = item?.localConfiguration?.uri
+                when {
+                    item != null && item.mediaId.isNotEmpty() -> viewModel.openVideo(item.mediaId)
+                    uri != null -> viewModel.openUri(uri, item.mediaMetadata.title?.toString())
+                    else -> finish()
+                }
+            }
         }
     }
 

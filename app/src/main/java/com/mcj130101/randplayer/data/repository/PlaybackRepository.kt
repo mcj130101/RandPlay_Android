@@ -24,5 +24,12 @@ class PlaybackRepository @Inject constructor(
 
     suspend fun deleteHistoryEntry(historyId: Long) = historyDao.deleteHistoryEntry(historyId)
 
-    suspend fun deleteHistoryForVideo(videoId: String) = historyDao.deleteHistoryForVideo(videoId)
+    /** Removes a video from the history and returns what was removed, for [restoreHistory]. */
+    suspend fun deleteHistoryForVideo(videoId: String): List<PlaybackHistoryEntity> {
+        val removed = historyDao.getHistoryForVideo(videoId)
+        historyDao.deleteHistoryForVideo(videoId)
+        return removed
+    }
+
+    suspend fun restoreHistory(entries: List<PlaybackHistoryEntity>) = historyDao.insertAll(entries)
 }

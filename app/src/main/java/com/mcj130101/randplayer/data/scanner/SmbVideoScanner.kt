@@ -4,6 +4,8 @@ import com.mcj130101.randplayer.data.local.entity.VideoEntity
 import com.mcj130101.randplayer.data.local.entity.VideoSourceEntity
 import com.mcj130101.randplayer.data.repository.SettingsRepository
 import com.mcj130101.randplayer.data.smb.SmbContextProvider
+import com.mcj130101.randplayer.data.smb.SourceAccess
+import com.mcj130101.randplayer.data.smb.SourceProblem
 import com.mcj130101.randplayer.domain.scanner.ScanEvent
 import com.mcj130101.randplayer.domain.scanner.VideoSourceScanner
 import jcifs.smb.SmbFile
@@ -100,7 +102,8 @@ class SmbVideoScanner @Inject constructor(
             walk(rootUrl, "")
             send(ScanEvent.Completed(discovered.get(), 0, 0, complete.get()))
         } catch (e: Exception) {
-            send(ScanEvent.Error("SMB Scan Error: $e"))
+            val needsSignIn = SourceAccess.isAuthError(e)
+            send(ScanEvent.Error(if (needsSignIn) SourceProblem.SIGN_IN.code else "SMB Scan Error: $e"))
         }
     }.flowOn(Dispatchers.IO)
 

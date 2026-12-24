@@ -133,6 +133,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -199,7 +200,7 @@ private const val UP_NEXT_LEAD_MS = 12_000L
 /** Scrubbing gives a light tick each time it crosses one of these. */
 private const val SCRUB_TICK_MS = 10_000L
 
-internal fun formatSpeed(speed: Float): String = String.format(Locale.US, "%.2g×", speed).replace(".0×", "×")
+internal fun formatSpeed(speed: Float): String = plainSpeed(speed) + "×"
 
 private fun rewindIcon(stepSeconds: Int): ImageVector = when (stepSeconds) {
     5 -> Icons.Rounded.Replay5; 10 -> Icons.Rounded.Replay10; 30 -> Icons.Rounded.Replay30; else -> Icons.Rounded.FastRewind
@@ -433,12 +434,11 @@ fun PlayerScreen(
     }
 
     // Sleep timer.
-    LaunchedEffect(sleepEndsAt, sleepMinutes, playbackState) {
+    LaunchedEffect(sleepMinutes) { viewModel.stopAtEnd = sleepMinutes == -1 }
+    LaunchedEffect(sleepEndsAt, sleepMinutes) {
         if (sleepMinutes > 0 && sleepEndsAt > 0) {
             delay((sleepEndsAt - System.currentTimeMillis()).coerceAtLeast(0))
             player.pause(); sleepMinutes = 0; sleepEndsAt = 0
-        } else if (sleepMinutes == -1 && playbackState == Player.STATE_ENDED) {
-            sleepMinutes = 0
         }
     }
 
@@ -508,8 +508,6 @@ fun PlayerScreen(
         if (!inPip) {
             // ---- Gesture layer ----------------------------------------------------
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val widthPx = constraints.maxWidth.toFloat()
-                val heightPx = constraints.maxHeight.toFloat()
                 val slop = with(LocalDensity.current) { 16.dp.toPx() }
                 val swipeVideos = settings.playerSwipeVideos
 
@@ -541,12 +539,15 @@ fun PlayerScreen(
                                 onDoubleTap = { offset ->
                                     if (locked) { poke(); return@detectTapGestures }
                                     val step = settings.seekStepSeconds * 1000L
+                                    // Read here, not outside: the width changes when the screen rotates.
+                                    val widthPx = size.width.toFloat()
                                     when {
                                         offset.x < widthPx * 0.35f -> skip(-step, flash = true)
                                         offset.x > widthPx * 0.65f -> skip(step, flash = true)
                                         else -> {
-                                            if (player.isPlaying) player.pause() else player.play()
-                                            showFeedback(GestureFeedback(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, ""), 650)
+                                            val wasPlaying = player.isPlaying
+                                            if (wasPlaying) player.pause() else player.play()
+                                            showFeedback(GestureFeedback(if (wasPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, ""), 650)
                                         }
                                     }
                                 }
@@ -556,6 +557,8 @@ fun PlayerScreen(
                             if (locked) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                val widthPx = size.width.toFloat()
+                                val heightPx = size.height.toFloat()
                                 // Ignore drags starting in system-gesture edge areas.
                                 val edge = heightPx * 0.06f
                                 val fromEdge = down.position.y < edge || down.position.y > heightPx - edge
@@ -570,7 +573,10 @@ fun PlayerScreen(
                                 val liveSeek = !viewModel.canPreviewFrames
                                 var lastLiveSeek = 0L
                                 val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
-                                var volLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol + boost
+                                val startVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol
+                                // Boost sits on top of full volume; below that, adding it would make the sound jump.
+                                val boostInLevel = startVol >= 1f
+                                var volLevel = if (boostInLevel) startVol + boost else startVol
                                 var bright = activity.window.attributes.screenBrightness.let { if (it < 0) systemBrightness(context) else it }
                                 // Middle strip: up / down for next / previous video (when on).
                                 val inMiddle = swipeVideos && down.position.x in widthPx * 0.35f..widthPx * 0.65f
@@ -642,7 +648,7 @@ fun PlayerScreen(
                                             if (muted && volLevel > 0f) { player.volume = 1f; muted = false }
                                             val sys = volLevel.coerceAtMost(1f)
                                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (sys * maxVol).roundToInt(), 0)
-                                            boost = (volLevel - 1f).coerceAtLeast(0f)
+                                            if (boostInLevel || volLevel > 1f) boost = (volLevel - 1f).coerceAtLeast(0f)
                                             feedback = GestureFeedback(
                                                 if (volLevel <= 0.001f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                                 "${(volLevel * 100).roundToInt()}%", volLevel / 2f, side = 1, boostFrom = 0.5f
@@ -962,11 +968,6 @@ fun PlayerScreen(
                 }
             }
         }
-    }
-
-    // "Sleep at end of video": stop instead of auto-rolling next.
-    LaunchedEffect(playbackState) {
-        if (playbackState == Player.STATE_ENDED && sleepMinutes == -1) { sleepMinutes = 0; onBack() }
     }
 }
 
@@ -1361,12 +1362,11 @@ private fun SeekBar(
     fun posAt(x: Float) = (x / widthPx).coerceIn(0f, 1f).let { (it * duration).toLong() }
     Canvas(
         modifier
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1).toFloat() }
             .pointerInput(duration) {
-                widthPx = size.width.toFloat()
                 detectTapGestures { if (duration > 0) { onScrub(posAt(it.x), false); onScrubEnd() } }
             }
             .pointerInput(duration) {
-                widthPx = size.width.toFloat()
                 var current = 0L
                 detectDragGestures(
                     onDragStart = { if (duration > 0) { current = posAt(it.x); onScrub(current, false) } },
